@@ -26,6 +26,9 @@ interface TxIn {
   category_id: number;
   payment_type: (typeof PAYMENT)[number];
   payment_method: string | null;
+  lat: number | null;
+  lng: number | null;
+  place: string | null;
   counts_toward_cap: 0 | 1;
   note: string | null;
   source: (typeof SOURCE)[number];
@@ -59,6 +62,13 @@ function parseItems(v: unknown): ItemIn[] | undefined {
       included: bool01(it.included, `items[${i}].included`, 1),
     };
   });
+}
+
+/** A latitude or longitude, or null when it was not recorded. */
+function coord(v: unknown, field: string, max: number): number | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > max) throw bad(`${field} must be a number between -${max} and ${max}`);
+  return v;
 }
 
 function parseTransaction(b: Record<string, unknown>): TxIn {
@@ -102,6 +112,9 @@ function parseTransaction(b: Record<string, unknown>): TxIn {
     category_id: b.category_id,
     payment_type,
     payment_method: optStr(b.payment_method, 'payment_method', 40),
+    lat: coord(b.lat, 'lat', 90),
+    lng: coord(b.lng, 'lng', 180),
+    place: optStr(b.place, 'place', 200),
     counts_toward_cap,
     note: optStr(b.note, 'note', 500),
     source,
@@ -116,7 +129,7 @@ function parseTransaction(b: Record<string, unknown>): TxIn {
 
 const SELECT_TX = `
   SELECT t.id, t.spent_at, t.merchant, t.amount_cents, t.direction, t.receipt_total_cents, t.tax_cents,
-         t.category_id, c.name AS category_name, t.payment_type, t.payment_method, t.counts_toward_cap, t.note, t.source,
+         t.category_id, c.name AS category_name, t.payment_type, t.payment_method, t.lat, t.lng, t.place, t.counts_toward_cap, t.note, t.source,
          t.reference, t.confidence, t.created_at, t.updated_at, t.deleted_at
   FROM transactions t JOIN categories c ON c.id = t.category_id`;
 
@@ -216,12 +229,13 @@ transactions.put('/:id', async (c) => {
   const res = await db
     .prepare(
       `INSERT INTO transactions (id, spent_at, merchant, amount_cents, direction, receipt_total_cents, tax_cents,
-         category_id, payment_type, payment_method, counts_toward_cap, note, source, reference, confidence, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         category_id, payment_type, payment_method, lat, lng, place, counts_toward_cap, note, source, reference, confidence, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          spent_at = excluded.spent_at, merchant = excluded.merchant, amount_cents = excluded.amount_cents,
          direction = excluded.direction, receipt_total_cents = excluded.receipt_total_cents, tax_cents = excluded.tax_cents,
          category_id = excluded.category_id, payment_type = excluded.payment_type, payment_method = excluded.payment_method,
+         lat = excluded.lat, lng = excluded.lng, place = excluded.place,
          counts_toward_cap = excluded.counts_toward_cap, note = excluded.note, source = excluded.source,
          reference = excluded.reference, confidence = excluded.confidence,
          updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
@@ -229,7 +243,7 @@ transactions.put('/:id', async (c) => {
     )
     .bind(
       id, t.spent_at, t.merchant, t.amount_cents, t.direction, t.receipt_total_cents, t.tax_cents,
-      t.category_id, t.payment_type, t.payment_method, t.counts_toward_cap, t.note, t.source, t.reference, t.confidence,
+      t.category_id, t.payment_type, t.payment_method, t.lat, t.lng, t.place, t.counts_toward_cap, t.note, t.source, t.reference, t.confidence,
       t.created_at, t.updated_at, t.deleted_at,
     )
     .run();

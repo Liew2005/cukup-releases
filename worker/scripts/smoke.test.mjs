@@ -252,3 +252,39 @@ test('payment methods: add, rename, retype, delete; entries keep their method na
   await api('DELETE', '/transactions/' + id);
   await api('DELETE', '/transactions/' + id2);
 });
+
+test('location on an entry, and the receipt photo: upload, fetch, replace, delete, limits', async () => {
+  const id = uid();
+  const put = await api('PUT', '/transactions/' + id, { spent_at: today, merchant: 'Located', amount_cents: 500, category_id: spendCat, payment_type: 'cash', source: 'scan', lat: 2.9935, lng: 101.7876, place: 'Jalan Reko, Kajang' });
+  assert.equal(put.status, 200);
+  const got = (await api('GET', '/transactions/' + id)).json.transaction;
+  assert.equal(got.lat, 2.9935);
+  assert.equal(got.lng, 101.7876);
+  assert.equal(got.place, 'Jalan Reko, Kajang');
+  assert.equal((await api('PUT', '/transactions/' + uid(), { spent_at: today, merchant: 'Bad', amount_cents: 1, category_id: spendCat, payment_type: 'cash', source: 'manual', lat: 123 })).status, 400);
+
+  const photo = (size) => { const b = new Uint8Array(size).fill(7); b[0] = 0xff; b[1] = 0xd8; return b; };
+  const send = (body, type = 'image/jpeg', entry = id) =>
+    fetch(BASE + '/transactions/' + entry + '/receipt', { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': type }, body });
+
+  assert.equal((await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } })).status, 404); // none yet
+  assert.equal((await send(photo(5000))).status, 200);
+  const back = await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } });
+  assert.equal(back.status, 200);
+  assert.equal(back.headers.get('content-type'), 'image/jpeg');
+  const bytes = new Uint8Array(await back.arrayBuffer());
+  assert.equal(bytes.length, 5000);
+  assert.equal(bytes[0], 0xff);
+  assert.equal((await send(photo(6000))).status, 200); // replacing works
+  assert.equal(new Uint8Array(await (await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } })).arrayBuffer()).length, 6000);
+
+  assert.equal((await send(photo(1_000_001))).status, 400); // too big
+  assert.equal((await send(new Uint8Array(500).fill(1))).status, 400); // not a JPEG
+  assert.equal((await send(photo(5000), 'image/png')).status, 400);
+  assert.equal((await send(photo(5000), 'image/jpeg', uid())).status, 404); // no such entry
+  assert.equal((await fetch(BASE + '/transactions/' + id + '/receipt')).status, 401); // needs a token
+
+  assert.equal((await api('DELETE', '/transactions/' + id + '/receipt')).status, 200);
+  assert.equal((await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } })).status, 404);
+  await api('DELETE', '/transactions/' + id);
+});

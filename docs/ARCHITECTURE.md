@@ -40,6 +40,7 @@ flowchart TB
 erDiagram
     categories ||--o{ transactions : classifies
     transactions ||--o{ transaction_items : contains
+    transactions ||--o| receipt_images : "photo of"
     categories ||--o{ merchant_rules : learned
     categories ||--o{ recurring : classifies
     goals ||--o{ sweeps : receives
@@ -52,7 +53,14 @@ erDiagram
         int tax_cents
         text payment_type
         int counts_toward_cap
+        real lat "where you paid"
+        real lng
+        text place "readable name"
         text deleted_at "soft delete"
+    }
+    receipt_images {
+        text txn_id PK
+        blob data "JPEG under 1 MB"
     }
     transaction_items {
         text id PK
@@ -87,10 +95,12 @@ flowchart LR
     F --> G
 ```
 
-1. The image is turned into text on the phone, so the photo itself never has to leave the device.
+1. The image is turned into text on the phone. A copy shrunk to about 900 px is kept for the entry; the full-size photo is deleted.
 2. The text goes to the Worker, which asks Gemini for structured output against a JSON schema (items with quantity and unit price, service charge, SST, total).
 3. `reconcile()` in `worker/src/receipt.ts` enforces the arithmetic: quantity x unit price must match the line total, and tax and service are copied only when printed.
 4. If the server is unreachable or fails, the on-device parser takes over with a deliberately cautious confidence score, so uncertain fields are highlighted for the user to check.
+
+Receipt photos sync through the same pending queue as entries, under the key `img:<id>`. A photo waits until its entry is on the server (the upload is retried if the server answers 404), and another phone downloads it lazily the first time the entry's details are opened.
 
 Malaysia has two common charges, a 6% SST and a 10% service charge, and shops differ in which they apply. The pipeline reads what is printed and never calculates tax itself. The review screen warns if items plus charges do not match the receipt total.
 
@@ -114,6 +124,10 @@ The service and the app communicate through files in the app's private storage, 
 Tapping the banner starts the app with the detection id, which opens a Confirm sheet (a transparent route over whatever screen was showing) for editing before saving.
 
 **Saving while the app is closed.** The banner's Save button records the tap, then starts a headless Flutter engine through the home-screen widget package's background receiver and WorkManager. The Dart entry point (`lib/data/background.dart`) builds a Riverpod container and runs the same controller the app uses: create the entry, update the widget, refresh reminders, and wait for a sync. It opens its own database connection, so when the app returns to the foreground it marks the entry tables as changed to refresh its lists. Because entries have fixed ids, the background run and the open app can both try to save and still produce one entry.
+
+## Location
+
+"Save where I paid" stores a local switch, also copied into `detect_ctx.json` so the Android listener can read it while the app is closed. Forms start a position request when they open (`SpotGrab`: last known fix under two minutes old, else a fresh one with a 10 second limit) and take whatever has arrived on Save, waiting at most two more seconds. For detected payments, `PaymentLocation.kt` reads Android's `LocationManager` after the `pay` line is written and appends a `{"k":"loc"}` line to the inbox. Flutter attaches it to the pending detection, or to the saved entry if Save was tapped first. Place names come from the platform geocoder; entries that have a position but no name are retried during sync, a few at a time.
 
 ## App state sync
 

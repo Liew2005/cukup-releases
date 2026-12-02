@@ -120,6 +120,40 @@ class ApiClient {
       (((await _send('POST', '/categories', body: {'name': name, 'kind': kind, 'cap_default': capDefault})) as Map)['category'] as Map)['id'] as int;
   Future<void> putCategory(int id, Map<String, dynamic> body) => _send('PUT', '/categories/$id', body: body);
   Future<void> deleteCategory(int id) => _send('DELETE', '/categories/$id');
+
+  // ---- receipt photos (raw JPEG, not JSON) ----
+  Future<Response<List<int>>> _bytes(String method, String path, {List<int>? body}) async {
+    try {
+      return await _dio.request<List<int>>(path,
+          data: body == null ? null : Stream.fromIterable([body]),
+          options: Options(method: method, responseType: ResponseType.bytes, headers: body == null ? null : {'Content-Type': 'image/jpeg', 'Content-Length': body.length}));
+    } on DioException catch (e) {
+      throw ApiException(0, 'network', e.message ?? 'No connection');
+    }
+  }
+
+  void _check(Response<dynamic> res) {
+    final status = res.statusCode ?? 0;
+    if (status >= 200 && status < 300) return;
+    if (status == 401) onUnauthorized();
+    throw ApiException(status, 'http_$status', 'Request failed ($status)');
+  }
+
+  Future<void> putReceipt(String txnId, List<int> jpeg) async => _check(await _bytes('PUT', '/transactions/$txnId/receipt', body: jpeg));
+
+  /// The entry's photo, or null when it has none.
+  Future<List<int>?> receipt(String txnId) async {
+    final res = await _bytes('GET', '/transactions/$txnId/receipt');
+    if (res.statusCode == 404) return null;
+    _check(res);
+    return res.data;
+  }
+
+  Future<void> deleteReceipt(String txnId) async {
+    final res = await _bytes('DELETE', '/transactions/$txnId/receipt');
+    if (res.statusCode == 404) return;
+    _check(res);
+  }
   Future<void> putBill(String id, Map<String, dynamic> body) => _send('PUT', '/bills/$id', body: body);
   Future<void> deleteBill(String id) async {
     try {

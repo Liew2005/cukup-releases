@@ -25,7 +25,7 @@ Login is rate limited to 5 failures per IP per 15 minutes (`429 too_many_attempt
 | PUT | `/transactions/:id` | Create or replace an entry. The id is a client UUID, so the call is idempotent. |
 | DELETE | `/transactions/:id` | Soft delete. |
 
-Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`income`), `receipt_total_cents`, `tax_cents`, `category_id`, `payment_type` (`cash`, `debit`, `credit_card`, `spaylater`, `ewallet`), `payment_method` (the method's name, optional), `counts_toward_cap`, `note` (shown as the description), `source` (`scan`, `manual`, `quick`, `import`, `recurring`), `reference`, `confidence`, and up to 100 `items` of `{ id, name, price_cents, included }`. Amounts are capped at RM 1,000,000.
+Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`income`), `receipt_total_cents`, `tax_cents`, `category_id`, `payment_type` (`cash`, `debit`, `credit_card`, `spaylater`, `ewallet`), `payment_method` (the method's name, optional), `counts_toward_cap`, `note` (shown as the description), `source` (`scan`, `manual`, `quick`, `import`, `recurring`), `reference`, `confidence`, `lat` and `lng` (where the phone was, optional), `place` (its readable name, optional), and up to 100 `items` of `{ id, name, price_cents, included }`. Amounts are capped at RM 1,000,000.
 
 ## Summaries
 
@@ -75,4 +75,7 @@ Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`inco
 | Method | Path | Description |
 |---|---|---|
 | POST | `/parse-receipt` | Body `{ "text": "<OCR text>" }`. Returns items (with `qty` and `unit_cents`), `service_cents`, `sst_cents`, `tax_cents`, total, merchant, date and a confidence value. |
+| GET | `/transactions/:id/receipt` | The entry's receipt photo as `image/jpeg`, or 404 when it has none. |
+| PUT | `/transactions/:id/receipt` | Body is the JPEG itself (`Content-Type: image/jpeg`, under 1 MB). The entry must exist. Replaces any earlier photo. |
+| DELETE | `/transactions/:id/receipt` | Removes the photo. |
 | GET | `/export.csv` | All entries as CSV. Cells that start with `=`, `+`, `-` or `@` are prefixed to prevent spreadsheet formula injection. |

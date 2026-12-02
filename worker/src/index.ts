@@ -9,6 +9,7 @@ import { summary } from './routes/summary';
 import { ledger } from './routes/ledger';
 import { state } from './routes/state';
 import { paymentMethods } from './routes/payment_methods';
+import { receipts } from './routes/receipts';
 import { transactions } from './routes/transactions';
 import { HttpError, type AppEnv } from './types';
 
@@ -19,6 +20,7 @@ app.get('/health', (c) => c.json({ ok: true, app: 'cukup' }));
 app.route('/auth', auth);
 
 app.use('*', requireAuth);
+app.route('/transactions', receipts); // /transactions/:id/receipt
 app.route('/transactions', transactions);
 app.route('/summary', summary);
 app.route('/categories', categories);

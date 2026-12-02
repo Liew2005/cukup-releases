@@ -9,6 +9,7 @@ import '../core/time.dart';
 import 'api.dart';
 import 'local_parser.dart';
 import 'receipt_models.dart';
+import 'receipt_photos.dart';
 
 class ScanFailure implements Exception {
   ScanFailure(this.message);
@@ -22,16 +23,25 @@ class ScanService {
 
   Future<ParsedReceipt> scan(String imagePath, {bool payment = false}) async {
     final String text;
+    String? photo;
     try {
       text = await _readText(imagePath);
+      photo = await shrinkPhoto(imagePath); // a small copy is kept with the entry for reference
     } catch (_) {
       throw ScanFailure('Could not read that photo.');
     } finally {
       try {
-        await File(imagePath).delete(); // the photo is not kept
+        await File(imagePath).delete(); // the full-size photo is not kept
       } catch (_) {}
     }
-    if (text.trim().length < 10) throw ScanFailure('No text found. Try again with the whole receipt in frame and good light.');
+    if (text.trim().length < 10) {
+      await dropShrunk(photo);
+      throw ScanFailure('No text found. Try again with the whole receipt in frame and good light.');
+    }
+    return (await _parse(text, payment))..photoPath = photo;
+  }
+
+  Future<ParsedReceipt> _parse(String text, bool payment) async {
 
     if (payment) {
       // A Touch 'n Go or bank screenshot: pull out amount, payee, reference and date. No server needed.

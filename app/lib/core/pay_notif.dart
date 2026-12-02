@@ -19,6 +19,8 @@ class Detected {
   final List<String> alsoSeenBy = []; // other apps that reported this same payment
   String? chosenPay; // credit_card | debit picked on the banner the first time a card was seen
   String via = 'app'; // where Save was tapped: banner | app
+  double? lat; // where the phone was when the notification came in
+  double? lng;
 
   DateTime get _kl => DateTime.fromMillisecondsSinceEpoch(at, isUtc: true).add(const Duration(hours: 8));
   static String _two(int n) => n.toString().padLeft(2, '0');
@@ -55,11 +57,12 @@ class LogLine {
 }
 
 class Inbox {
-  const Inbox({required this.pending, required this.toSave, required this.renamed, required this.log});
+  const Inbox({required this.pending, required this.toSave, required this.renamed, required this.log, this.located = const []});
   final List<Detected> pending; // waiting for Save or Delete, newest first
   final List<Detected> toSave; // Save was tapped on the banner while the app was closed
   final List<Detected> renamed; // already dealt with, but a second app has since supplied the shop name
   final List<LogLine> log; // everything seen, newest first
+  final List<Detected> located; // already dealt with, with a position that may have arrived after Save
 }
 
 /// Reads the listener's file. [done] holds ids the app has already saved or dismissed.
@@ -67,6 +70,7 @@ Inbox readInbox(String content, Set<String> done) {
   final pays = <String, Detected>{};
   final acts = <String, String>{};
   final named = <String>{}; // ids whose shop came from a later merge
+  final locs = <String, (double, double)>{}; // id -> where the phone was
   final log = <LogLine>[];
   for (final raw in const LineSplitter().convert(content)) {
     if (raw.trim().isEmpty) continue;
@@ -104,15 +108,27 @@ Inbox readInbox(String content, Set<String> done) {
       }
       d.card ??= str('card');
       log.add(LogLine(kind: 'merge', at: t, app: app, title: '', text: 'Same payment as the one from ${d.app}', cents: d.cents));
+    } else if (k == 'loc' && id != null && j['lat'] is num && j['lng'] is num) {
+      final lat = (j['lat'] as num).toDouble(), lng = (j['lng'] as num).toDouble();
+      if (lat.abs() <= 90 && lng.abs() <= 180 && !(lat == 0 && lng == 0)) locs[id] = (lat, lng);
     } else if (k == 'skip') {
       log.add(LogLine(kind: 'skip', at: t, app: str('app') ?? '', title: str('title') ?? '', text: str('text') ?? ''));
     }
   }
+  for (final e in locs.entries) {
+    final d = pays[e.key];
+    if (d != null) {
+      d.lat = e.value.$1;
+      d.lng = e.value.$2;
+    }
+  }
   final open = pays.values.where((d) => !done.contains(d.id)).toList()..sort((a, b) => b.at.compareTo(a.at));
+  final located = pays.values.where((d) => done.contains(d.id) && d.lat != null).toList()..sort((a, b) => b.at.compareTo(a.at));
   return Inbox(
     pending: [for (final d in open) if (!acts.containsKey(d.id)) d],
     toSave: [for (final d in open) if (acts[d.id] == 'save') d],
     renamed: [for (final id in named) if (done.contains(id)) pays[id]!],
     log: log.reversed.toList(),
+    located: located.take(20).toList(),
   );
 }

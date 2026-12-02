@@ -9,6 +9,7 @@ import '../data/db.dart';
 import 'export_action.dart';
 import 'notif_switch.dart';
 import 'carry_switch.dart';
+import 'location_settings.dart';
 import 'update_tile.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
@@ -147,6 +148,7 @@ class SettingsPage extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/detected'),
               ),
+              const LocationSetting(),
               ListTile(
                 title: const Text('Repeating entries'),
                 subtitle: const Text('Rent, salary, subscriptions that log themselves', style: TextStyle(fontSize: 12, color: Brand.muted)),

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'app_state.dart';
 import 'ledger.dart' show syncLedger;
+import 'location.dart' show fillMissingPlaces;
+import 'receipt_photos.dart' show photoBytes;
 import 'notifications.dart';
 import 'recurring_poster.dart';
 import 'scan_service.dart';
@@ -95,6 +97,7 @@ class SyncController extends Notifier<SyncState> {
         await _pushAll();
         await _pull();
         if (await postDueRecurring(ref.read(dbProvider)) > 0) _again = true; // push what was just posted
+        if (await fillMissingPlaces(ref.read(dbProvider)) > 0) _again = true; // push the place names just found
       } while (_again);
       state = state.copyWith(running: false, lastSyncAt: DateTime.now(), clearError: true);
     } on ApiException catch (e) {
@@ -111,7 +114,22 @@ class SyncController extends Notifier<SyncState> {
     final api = ref.read(apiProvider);
     for (final op in await db.pendingOpsInOrder()) {
       try {
-        if (op.entityId.startsWith(AppDatabase.billOpPrefix)) {
+        if (op.entityId.startsWith(AppDatabase.photoOpPrefix)) {
+          final id = op.entityId.substring(AppDatabase.photoOpPrefix.length);
+          if (op.op == 'delete') {
+            await api.deleteReceipt(id);
+          } else {
+            final bytes = await photoBytes(id);
+            if (bytes != null) {
+              try {
+                await api.putReceipt(id, bytes);
+              } on ApiException catch (e) {
+                if (e.status == 404) continue; // the entry is not on the server yet; keep the photo queued for the next sync
+                rethrow;
+              }
+            }
+          }
+        } else if (op.entityId.startsWith(AppDatabase.billOpPrefix)) {
           final id = op.entityId.substring(AppDatabase.billOpPrefix.length);
           if (op.op == 'delete') {
             await api.deleteBill(id);
@@ -176,6 +194,9 @@ class SyncController extends Notifier<SyncState> {
         'created_at': t.createdAt,
         'updated_at': t.updatedAt,
         'deleted_at': t.deletedAt,
+        'lat': t.lat,
+        'lng': t.lng,
+        'place': t.place,
         'items': [for (final i in items) {'id': i.id, 'name': i.name, 'price_cents': i.priceCents, 'included': i.included}],
       };
 
@@ -228,6 +249,9 @@ class SyncController extends Notifier<SyncState> {
           createdAt: Value(m['created_at'] as String),
           updatedAt: Value(updatedAt),
           deletedAt: Value(m['deleted_at'] as String?),
+          lat: Value((m['lat'] as num?)?.toDouble()),
+          lng: Value((m['lng'] as num?)?.toDouble()),
+          place: Value(m['place'] as String?),
         ),
         [
           for (final i in (m['items'] as List<dynamic>? ?? const []))

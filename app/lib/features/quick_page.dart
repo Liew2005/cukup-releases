@@ -11,6 +11,7 @@ import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
+import '../data/location.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 import 'cap_switch.dart';
@@ -46,6 +47,13 @@ class _QuickPageState extends ConsumerState<QuickPage> {
   bool _treat = false;
   bool _saving = false;
   String? _error;
+  late final SpotGrab _spot; // where you are, found while you type
+
+  @override
+  void initState() {
+    super.initState();
+    _spot = SpotGrab(ref.read(dbProvider));
+  }
 
   @override
   void dispose() {
@@ -103,6 +111,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     }
     final now = nowIso();
     final txnId = const Uuid().v4();
+    final spot = await _spot.take();
     final catName = cats.where((c) => c.id == catId).firstOrNull?.name;
     await db.saveTxn(
       TxnsCompanion.insert(
@@ -115,10 +124,13 @@ class _QuickPageState extends ConsumerState<QuickPage> {
         createdAt: now,
         updatedAt: now,
         paymentMethod: Value(method),
+        receiptTotalCents: Value(_splitting && _friends.isNotEmpty ? bill : null),
         direction: const Value('spend'),
         countsTowardCap: Value(type != 'spaylater' && (_capOverride ?? capDefault(catName))),
         note: Value(note.isEmpty ? null : note),
         source: const Value('quick'),
+        lat: Value(spot?.lat),
+        lng: Value(spot?.lng),
       ),
       const [],
     );
@@ -126,7 +138,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     await db.setKv(payMethodKey(name), method);
     if (_splitting && _friends.isNotEmpty) {
       final split = _split(bill!);
-      await ref.read(ledgerProvider.notifier).addDebts([
+      await ref.read(ledgerProvider.notifier).saveSplit(txnId, {'att': _friends.toList(), 'treatAll': _treat, 'lines': const []}, [
         for (final f in _friends)
           if ((split[f] ?? 0) > 0) Debt(id: const Uuid().v4(), friendId: f, date: todayKL(), title: note.isEmpty ? name : '$name · $note', cents: split[f]!, items: const ['even split'], txnId: txnId),
       ]);

@@ -1,13 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
 import '../core/pay_types.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
+import '../data/location.dart' show mapsLink;
+import '../data/receipt_photos.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 
@@ -17,6 +22,9 @@ String _when(String iso) {
   final d = DateTime.tryParse(iso);
   return d == null ? iso : DateFormat('d MMM y, HH:mm').format(d.toLocal());
 }
+
+/// The receipt photo kept with an entry (downloaded from your server the first time on another phone).
+final _photoProvider = FutureProvider.autoDispose.family<File?, String>((ref, id) => photoFor(ref.read(apiProvider), id));
 
 class TxnDetailPage extends ConsumerWidget {
   const TxnDetailPage({super.key, required this.id});
@@ -107,6 +115,25 @@ class TxnDetailPage extends ConsumerWidget {
             row('Added', t.id.startsWith('det-') ? 'Detected payment' : _sourceLabels[t.source] ?? t.source),
             if ((t.note ?? '').trim().isNotEmpty) row('Description', t.note!),
             if (t.reference != null) row('Reference', t.reference!),
+            if (t.lat != null && t.lng != null)
+              Container(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(width: 118, child: Text('Where you were', style: TextStyle(fontSize: 14, color: Brand.muted))),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(t.place ?? '${t.lat!.toStringAsFixed(5)}, ${t.lng!.toStringAsFixed(5)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                      TextButton.icon(
+                        onPressed: () => launchUrl(mapsLink(t.lat!, t.lng!), mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.map_outlined, size: 18),
+                        label: const Text('Open in Maps'),
+                        style: TextButton.styleFrom(foregroundColor: Brand.forest, padding: const EdgeInsets.symmetric(horizontal: 4), minimumSize: const Size(48, 40)),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
             if (items.isNotEmpty) ...[
               const SizedBox(height: 26),
               const Text('Items on the receipt', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -125,6 +152,7 @@ class TxnDetailPage extends ConsumerWidget {
               if (t.taxCents > 0) row('Tax', rm(t.taxCents)),
               if (t.receiptTotalCents != null) row('Receipt total', rm(t.receiptTotalCents!)),
             ],
+            if ((t.source == 'scan' || t.source == 'import') && !t.id.startsWith('det-')) _ReceiptPhoto(txnId: t.id),
             const SizedBox(height: 22),
             Text('Created ${_when(t.createdAt)}${t.updatedAt != t.createdAt ? ' · Edited ${_when(t.updatedAt)}' : ''}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
           ],
@@ -134,3 +162,57 @@ class TxnDetailPage extends ConsumerWidget {
   }
 }
 
+class _ReceiptPhoto extends ConsumerWidget {
+  const _ReceiptPhoto({required this.txnId});
+  final String txnId;
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remove the photo?'),
+        content: const Text('The entry stays. Only the receipt photo is removed, here and on your server.'),
+        actions: [
+          TextButton(onPressed: () => c.pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => c.pop(true), child: const Text('Remove', style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w800))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await removePhoto(ref.read(dbProvider), txnId);
+    ref.invalidate(_photoProvider(txnId));
+    ref.read(syncProvider.notifier).run();
+  }
+
+  void _open(BuildContext context, File f) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Receipt')),
+          body: InteractiveViewer(minScale: 1, maxScale: 6, child: Center(child: Image.file(f))),
+        ),
+      ));
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final f = ref.watch(_photoProvider(txnId)).asData?.value;
+    if (f == null) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 26),
+      const Text('Receipt photo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      Semantics(
+        button: true,
+        label: 'Open the receipt photo',
+        child: GestureDetector(
+          onTap: () => _open(context, f),
+          child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(f, height: 220, width: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter)),
+        ),
+      ),
+      Row(children: [
+        TextButton.icon(onPressed: () => _open(context, f), icon: const Icon(Icons.zoom_in, size: 18), label: const Text('View'), style: TextButton.styleFrom(foregroundColor: Brand.forest)),
+        const Spacer(),
+        TextButton(onPressed: () => _remove(context, ref), child: const Text('Remove photo', style: TextStyle(color: Brand.danger))),
+      ]),
+    ]);
+  }
+}

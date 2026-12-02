@@ -126,6 +126,19 @@ class FriendDetailPage extends ConsumerWidget {
     await ref.read(ledgerProvider.notifier).addPayment(f.id, v);
   }
 
+  /// Opens the bill's split screen so who had what can be changed. Saving there redoes what everyone owes.
+  Future<void> _openBill(BuildContext context, WidgetRef ref, Debt d) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final id = d.txnId;
+    final t = id == null ? null : await ref.read(dbProvider).getTxn(id);
+    if (!context.mounted) return;
+    if (id == null || t == null || t.deletedAt != null) {
+      messenger.showSnackBar(const SnackBar(content: Text('This bill has no entry of yours to open. Swipe it away and add it again to change it.')));
+      return;
+    }
+    context.push('/review/$id');
+  }
+
   Future<void> _remind(BuildContext context, WidgetRef ref, Friend f, Ledger l) async {
     final link = await loadPayLink(ref.read(dbProvider));
     final msg = reminderMessage(name: f.name, open: l.openDebts(f.id), payLink: link);
@@ -213,7 +226,7 @@ class FriendDetailPage extends ConsumerWidget {
             Row(children: [
               Expanded(child: FilledButton(onPressed: () => _paid(context, ref, f, balance), child: const Text('Got paid'))),
               const SizedBox(width: 12),
-              Expanded(child: OutlinedButton(onPressed: balance > 0 ? () => _remind(context, ref, f, l) : null, child: const Text('Remind'))),
+              Expanded(child: OutlinedButton(onPressed: balance > 0 ? () => _remind(context, ref, f, l) : null, style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Text('Remind'))),
             ]),
             const SizedBox(height: 24),
             if (open.isNotEmpty) const Text('Bills', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -236,7 +249,9 @@ class FriendDetailPage extends ConsumerWidget {
                     false,
                 onDismissed: (_) => notifier.deleteDebt(o.debt.id),
                 background: Container(color: Brand.danger.withValues(alpha: 0.15), alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20), child: const Icon(Icons.delete_outline, color: Brand.danger)),
-                child: Container(
+                child: InkWell(
+                  onTap: () => _openBill(context, ref, o.debt),
+                  child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -251,7 +266,9 @@ class FriendDetailPage extends ConsumerWidget {
                       Text(o.settled ? 'paid' : rm(o.leftCents), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: o.settled ? Brand.muted : Brand.forest)),
                       if (!o.settled && o.leftCents != o.debt.cents) Text('of ${rm(o.debt.cents)}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
                     ]),
+                    if (o.debt.txnId != null) const Padding(padding: EdgeInsets.only(left: 4, top: 1), child: Icon(Icons.chevron_right, color: Brand.muted, size: 20)),
                   ]),
+                  ),
                 ),
               ),
             if (payments.isNotEmpty) ...[

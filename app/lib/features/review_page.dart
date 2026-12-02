@@ -10,6 +10,8 @@ import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
+import '../data/location.dart';
+import '../data/receipt_photos.dart';
 import '../data/providers.dart';
 import '../data/receipt_models.dart';
 import '../theme/theme.dart';
@@ -124,10 +126,13 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   bool _isImport = false;
   List<String> _hints = const [];
   String? _error;
+  SpotGrab? _spot; // where you are, for a new entry
+  bool _photoKept = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.editId == null) _spot = SpotGrab(ref.read(dbProvider));
     _init();
   }
 
@@ -151,8 +156,18 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         _confidence = t.confidence;
         _lines.addAll(items.map((i) => _Line(i.id, i.name, 1, i.priceCents, i.included ? 1 : 0)));
         _total = t.receiptTotalCents ?? t.amountCents;
-        final cfg = (await loadLedger(db)).splits[t.id]; // a bill shared with friends: bring back who had what
-        if (cfg != null) _restoreSplit(cfg);
+        final ledger = await loadLedger(db);
+        final cfg = ledger.splits[t.id]; // a bill shared with friends: bring back who had what
+        if (cfg != null) {
+          _restoreSplit(cfg);
+        } else if (_lines.isEmpty) {
+          final owed = ledger.debts.where((d) => d.txnId == t.id).toList();
+          if (owed.isNotEmpty) {
+            final s = splitFromDebts(owed, t.amountCents); // an older Quick add split: it was even
+            _attendees = s.friends;
+            _total = s.totalCents;
+          }
+        }
       }
     } else if (p != null) {
       _merchant.text = p.merchant ?? '';
@@ -185,6 +200,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   void dispose() {
     _merchant.dispose();
     _note.dispose();
+    if (!_photoKept) dropShrunk(widget.parsed?.photoPath); // not saved: throw the photo away
     super.dispose();
   }
 
@@ -408,6 +424,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     }
     final now = nowIso();
     final id = _existing?.id ?? _uuid.v4();
+    final spot = _existing == null ? await _spot?.take() : null;
     await ref.read(dbProvider).saveTxn(
           TxnsCompanion.insert(
             id: id,
@@ -427,9 +444,17 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             source: Value(_existing?.source ?? (_isImport ? 'import' : 'scan')),
             reference: Value(_existing?.reference ?? _reference),
             confidence: Value(_confidence),
+            lat: Value(_existing?.lat ?? spot?.lat),
+            lng: Value(_existing?.lng ?? spot?.lng),
+            place: Value(_existing?.place),
           ),
           [for (final r in _rows) TxnItemsCompanion.insert(id: r.id, txnId: id, name: r.name, priceCents: r.price, included: Value(r.included))],
         );
+    final photo = widget.parsed?.photoPath;
+    if (photo != null && _existing == null) {
+      await keepPhoto(ref.read(dbProvider), photo, id);
+      _photoKept = true;
+    }
     await ref.read(dbProvider).learnRule(merchant, catId);
     await ref.read(ledgerProvider.notifier).saveSplit(id, _splitConfig(), _debts(id, merchant)); // new or edited: friends' shares follow the receipt
     ref.read(syncProvider.notifier).run();

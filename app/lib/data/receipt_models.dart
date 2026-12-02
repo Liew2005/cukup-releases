@@ -39,6 +39,7 @@ class ParsedReceipt {
   String via; // ai | offline
   String? reference; // payment reference from a shared screenshot
   bool isImport = false; // came from a payment screenshot, not a receipt photo
+  String? photoPath; // shrunk photo waiting to be kept with the entry (deleted if it is not saved)
 
   factory ParsedReceipt.fromServer(Map<String, dynamic> j) => ParsedReceipt(
         merchant: j['merchant'] as String?,

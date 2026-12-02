@@ -53,6 +53,8 @@ It is a personal project I designed, built, and use every day. It covers the ful
 | **Insights** | Period totals, a category donut, an 8-week trend and a weekly pace chart. A "Month in review" sums up each month: spent versus the month before, money in and kept, where it went, the biggest purchase and weeks finished under the cap. |
 | **Search and filters** | Activity can be searched by shop, note or category and narrowed by period, payment type, direction and "outside the weekly cap", with a running total for whatever is shown. |
 | **Native touches** | Home-screen widget, Quick Settings tile and launcher shortcut for Quick add, local notifications (bills, daily, weekly, cap alerts), biometric app lock, CSV export. |
+| **Where you paid** | Optional. Each new spending entry, including payments detected while the app is closed, notes where the phone was. Details show the place name and an Open in Maps button. |
+| **Receipt photos** | The scanned photo is kept, shrunk to about 150 KB, on the phone and your server, and shown full screen with pinch-to-zoom in the entry's details. |
 | **OTA updates** | The app checks a public release feed and installs new APKs itself. |
 
 More detail: [docs/FEATURES.md](docs/FEATURES.md).

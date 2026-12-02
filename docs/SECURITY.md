@@ -19,7 +19,8 @@ The helper scripts that set secrets read the password from a hidden prompt and p
 ## On the phone
 
 - Optional fingerprint or PIN lock covers the app on launch and after it has been in the background.
-- Receipt photos are read on the device. Only the extracted text is sent to the server.
+- Receipt photos are read on the device; the text goes to the server for parsing. A shrunk copy of the photo is kept with the entry, in app-private storage and on your own server, and can be removed from the entry's details.
+- "Save where I paid" is off by default. When on, location is read once when an entry is saved or a payment notification arrives, never continuously. The position and its place name are stored with the entry on the phone and your own server only. Place names are looked up through Android's built-in geocoder.
 - From the phone contacts, the app receives only the single contact the user taps.
 - Payment detection is opt-in through Android's notification access setting. Only notifications from an allowlist of wallet, Google Wallet and bank apps are examined; everything else is dropped without being read further. Personal text messages are never logged. Digit runs of six or more (four or more for skipped notifications) are masked before anything is written, so one-time codes, card and account numbers do not end up in the log. The log stays in app-private storage and leaves the phone only if the user shares it. A detected payment becomes an entry only after an explicit Save.
 

@@ -12,6 +12,7 @@ import '../core/pay_notif.dart';
 import '../core/pay_types.dart';
 import '../core/time.dart';
 import 'db.dart';
+import 'location.dart' show locationOn;
 import 'providers.dart';
 
 const _channel = MethodChannel('cukup/share');
@@ -162,6 +163,9 @@ class DetectedController extends Notifier<List<Detected>> {
       for (final d in inbox.renamed) {
         changed = await _rename(d) || changed;
       }
+      for (final d in inbox.located) {
+        changed = await _locate(d) || changed;
+      }
       final cats = await _spendCats();
       _guess.clear();
       for (final d in inbox.pending) {
@@ -204,6 +208,8 @@ class DetectedController extends Notifier<List<Detected>> {
         countsTowardCap: Value(pay != 'spaylater' && (c.countsTowardCap ?? capDefault(cat.name))),
         source: const Value('import'),
         note: Value(note.isEmpty ? null : note),
+        lat: Value(d.lat),
+        lng: Value(d.lng),
       ),
       const [],
     );
@@ -235,6 +241,14 @@ class DetectedController extends Notifier<List<Detected>> {
     return true;
   }
 
+  /// A detected payment saved before its position arrived: add it now.
+  Future<bool> _locate(Detected d) async {
+    final t = await _db.getTxn(d.txnId);
+    if (t == null || t.deletedAt != null || t.lat != null || d.lat == null) return false;
+    await _db.saveTxn(t.toCompanion(true).copyWith(lat: Value(d.lat), lng: Value(d.lng), updatedAt: Value(nowIso())), await _db.getItemsCompanions(t.id));
+    return true;
+  }
+
   /// Hands the banner what it needs to guess a category and a payment type while the app is closed.
   Future<void> _exportContext(List<Cat> cats) async {
     try {
@@ -244,6 +258,7 @@ class DetectedController extends Notifier<List<Detected>> {
         'cats': {for (final c in cats) '${c.id}': c.name},
         'rules': {for (final e in rules.entries) if (int.tryParse(e.value) != null) e.key.substring(5): int.parse(e.value)},
         'cards': _cards,
+        'location': await locationOn(_db), // the listener reads where you are only when this is on
       }));
     } catch (_) {
       // the banner falls back to "Other" and asks about the card

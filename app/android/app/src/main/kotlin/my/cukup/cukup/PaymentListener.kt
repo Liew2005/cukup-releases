@@ -98,7 +98,7 @@ object PaymentInbox {
  * What the banner needs to guess a category and a payment type. Flutter writes detect_ctx.json whenever
  * categories, shop rules or remembered cards change; this side only reads it.
  */
-class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val cards: Map<String, String>) {
+class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val cards: Map<String, String>, val location: Boolean = false) {
     fun categoryFor(shop: String?): String {
         val id = shop?.let { rules[PaymentDetect.shopKey(it)] }
         return id?.let { cats[it] } ?: "Other"
@@ -109,6 +109,7 @@ class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val car
             val cats = HashMap<Int, String>()
             val rules = HashMap<String, Int>()
             val cards = HashMap<String, String>()
+            var location = false
             try {
                 val f = File(c.filesDir, "detect_ctx.json")
                 if (f.exists()) {
@@ -116,11 +117,12 @@ class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val car
                     j.optJSONObject("cats")?.let { o -> for (k in o.keys()) k.toIntOrNull()?.let { cats[it] = o.optString(k) } }
                     j.optJSONObject("rules")?.let { o -> for (k in o.keys()) rules[k] = o.optInt(k) }
                     j.optJSONObject("cards")?.let { o -> for (k in o.keys()) cards[k] = o.optString(k) }
+                    location = j.optBoolean("location", false)
                 }
             } catch (e: Exception) {
                 // missing or half-written: guess without it
             }
-            return DetectCtx(cats, rules, cards)
+            return DetectCtx(cats, rules, cards, location)
         }
     }
 }
@@ -191,6 +193,7 @@ class PaymentListener : NotificationListenerService() {
         val seen = PaymentDetect.Seen(id, now, source.name, source.kind, hit.cents, hit.shop, hit.card)
         PaymentInbox.remember(this, seen)
         PaymentPrompt.show(this, seen, quiet = false)
+        PaymentLocation.capture(this, id, DetectCtx.load(this)) // where you were, if "Save where I paid" is on
     }
 }
 

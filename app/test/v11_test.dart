@@ -66,6 +66,9 @@ void main() {
       await db.customStatement('DROP TABLE payment_methods');
       await db.customStatement('ALTER TABLE txns DROP COLUMN payment_method');
       await db.customStatement('ALTER TABLE recurring_items DROP COLUMN payment_method');
+      for (final c in ['lat', 'lng', 'place']) {
+        await db.customStatement('ALTER TABLE txns DROP COLUMN $c'); // added in version 6
+      }
       await db.customStatement('PRAGMA user_version = 4');
       await db.close();
 

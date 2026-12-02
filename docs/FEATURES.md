@@ -13,6 +13,10 @@
 - **No doubles:** a saved entry uses a fixed id, so the same detection can never be saved twice.
 - **Transparent:** Settings shows exactly what was read, merged and skipped, with long numbers hidden, and can share that list to help tune the rules.
 
+**Receipt photo.** The scanned photo (or shared screenshot) is kept with the entry: shrunk to about 900 px across, stored in the app's private folder and uploaded to your server, so another phone downloads it the first time the entry is opened. Entry details show it with a tap to view full screen and pinch to zoom, and "Remove photo" deletes it from both. A scan that is cancelled throws its photo away.
+
+**Where you paid.** Settings > "Save where I paid" (off until you turn it on). Each new spending entry from Quick add, Add entry or Check and save notes where the phone was, found while you fill in the form so Save never waits more than two seconds for it. A payment detected while Cukup is closed gets the place where the notification arrived, which needs location set to "Allow all the time"; Settings explains the step and shows whether it is done. The position is turned into a place name such as "Jalan Reko, Kajang" (offline, the name is filled in on a later sync), and entry details show it under "Where you were" with an Open in Maps button. Editing an entry keeps its original place. Location is read once per entry and never tracked.
+
 **Screenshot import.** Share a Touch 'n Go or bank payment screenshot to Cukup from the Android share sheet. Amount, payee, reference and date are filled in on the Review screen. This works without the server.
 
 **Quick add.** Type where, add a description if you like, pick a category and how you paid, key in the amount and save. The amount, keypad and Save stay pinned at the bottom of the screen. Typing a shop you have used before brings back its category and payment method. Splitting with friends is behind a "Split with friends" switch, off by default.
@@ -52,6 +56,8 @@
 **Only your share counts.** Your transaction amount, and the weekly cap, use only your share.
 
 **Ledger.** Each friend has a balance, a list of open debts, and recorded payments (applied to the oldest debt first). A friend's WhatsApp number can be saved, picked from the phone contacts or typed.
+
+**Open a bill from a friend.** On a friend's page, tap any bill to open its split screen with who had what filled in, change it, and save: every friend's share is redone. Bills split on Quick add before v12 reopen as an even split rebuilt from what each friend owes. "Remind" is the same size as "Got paid".
 
 **Bound to the receipt.** Editing a saved receipt restores who had what and recalculates the debts when you save. Deleting a transaction removes its debts, and Undo restores both.
 

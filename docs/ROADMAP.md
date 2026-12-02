@@ -1,5 +1,12 @@
 # Roadmap
 
+## Done in v11 and v12
+
+- **Payment methods and descriptions.** Your own named methods, a Description field on every form, and categories and methods editable from any entry form.
+- **Open a friend's bill** to re-split it, with matching Got paid and Remind buttons.
+- **Where you paid**, including detected payments, with Open in Maps.
+- **Receipt photos** kept on the phone and server.
+
 ## Done in v10
 
 - **Instant save from the banner.** Save runs the app's own code in the background: entry, widget, cap alert and sync, without opening the app.

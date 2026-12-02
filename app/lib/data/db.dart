@@ -47,6 +47,9 @@ class Txns extends Table {
   TextColumn get createdAt => text()();
   TextColumn get updatedAt => text()();
   TextColumn get deletedAt => text().nullable()();
+  RealColumn get lat => real().nullable()(); // where you were when you paid
+  RealColumn get lng => real().nullable()();
+  TextColumn get place => text().nullable()(); // readable name for lat/lng, filled in when it can be looked up
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -113,7 +116,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -129,6 +132,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(paymentMethods);
             await m.addColumn(txns, txns.paymentMethod);
             await m.addColumn(recurringItems, recurringItems.paymentMethod);
+          }
+          if (from < 6) {
+            await m.addColumn(txns, txns.lat);
+            await m.addColumn(txns, txns.lng);
+            await m.addColumn(txns, txns.place);
           }
         },
       );
@@ -270,6 +278,18 @@ class AppDatabase extends _$AppDatabase {
 
   Future<Txn?> getTxn(String id) => (select(txns)..where((t) => t.id.equals(id))).getSingleOrNull();
   Future<List<TxnItem>> getItems(String txnId) => (select(txnItems)..where((i) => i.txnId.equals(txnId))).get();
+  Future<List<TxnItemsCompanion>> getItemsCompanions(String txnId) async => [for (final i in await getItems(txnId)) i.toCompanion(true)];
+
+  /// Entries with a position but no place name yet, newest first.
+  Future<List<Txn>> txnsWithoutPlace(int max) => (select(txns)
+        ..where((t) => t.lat.isNotNull() & t.lng.isNotNull() & t.place.isNull() & t.deletedAt.isNull())
+        ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)])
+        ..limit(max))
+      .get();
+
+  // ---- receipt photos ----
+  static const photoOpPrefix = 'img:';
+  Future<void> queuePhoto(String txnId, String op) => _queue('$photoOpPrefix$txnId', op);
 
   /// Counted spending (what the weekly cap sees) for the week starting [monday].
   Future<int> weekSpentFor(String monday) async {

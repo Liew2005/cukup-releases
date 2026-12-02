@@ -832,6 +832,33 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _latMeta = const VerificationMeta('lat');
+  @override
+  late final GeneratedColumn<double> lat = GeneratedColumn<double>(
+    'lat',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lngMeta = const VerificationMeta('lng');
+  @override
+  late final GeneratedColumn<double> lng = GeneratedColumn<double>(
+    'lng',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _placeMeta = const VerificationMeta('place');
+  @override
+  late final GeneratedColumn<String> place = GeneratedColumn<String>(
+    'place',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -852,6 +879,9 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
     createdAt,
     updatedAt,
     deletedAt,
+    lat,
+    lng,
+    place,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1001,6 +1031,24 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('lat')) {
+      context.handle(
+        _latMeta,
+        lat.isAcceptableOrUnknown(data['lat']!, _latMeta),
+      );
+    }
+    if (data.containsKey('lng')) {
+      context.handle(
+        _lngMeta,
+        lng.isAcceptableOrUnknown(data['lng']!, _lngMeta),
+      );
+    }
+    if (data.containsKey('place')) {
+      context.handle(
+        _placeMeta,
+        place.isAcceptableOrUnknown(data['place']!, _placeMeta),
+      );
+    }
     return context;
   }
 
@@ -1082,6 +1130,18 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
         DriftSqlType.string,
         data['${effectivePrefix}deleted_at'],
       ),
+      lat: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}lat'],
+      ),
+      lng: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}lng'],
+      ),
+      place: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}place'],
+      ),
     );
   }
 
@@ -1110,6 +1170,9 @@ class Txn extends DataClass implements Insertable<Txn> {
   final String createdAt;
   final String updatedAt;
   final String? deletedAt;
+  final double? lat;
+  final double? lng;
+  final String? place;
   const Txn({
     required this.id,
     required this.spentAt,
@@ -1129,6 +1192,9 @@ class Txn extends DataClass implements Insertable<Txn> {
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
+    this.lat,
+    this.lng,
+    this.place,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1163,6 +1229,15 @@ class Txn extends DataClass implements Insertable<Txn> {
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<String>(deletedAt);
     }
+    if (!nullToAbsent || lat != null) {
+      map['lat'] = Variable<double>(lat);
+    }
+    if (!nullToAbsent || lng != null) {
+      map['lng'] = Variable<double>(lng);
+    }
+    if (!nullToAbsent || place != null) {
+      map['place'] = Variable<String>(place);
+    }
     return map;
   }
 
@@ -1196,6 +1271,11 @@ class Txn extends DataClass implements Insertable<Txn> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      lat: lat == null && nullToAbsent ? const Value.absent() : Value(lat),
+      lng: lng == null && nullToAbsent ? const Value.absent() : Value(lng),
+      place: place == null && nullToAbsent
+          ? const Value.absent()
+          : Value(place),
     );
   }
 
@@ -1223,6 +1303,9 @@ class Txn extends DataClass implements Insertable<Txn> {
       createdAt: serializer.fromJson<String>(json['createdAt']),
       updatedAt: serializer.fromJson<String>(json['updatedAt']),
       deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+      lat: serializer.fromJson<double?>(json['lat']),
+      lng: serializer.fromJson<double?>(json['lng']),
+      place: serializer.fromJson<String?>(json['place']),
     );
   }
   @override
@@ -1247,6 +1330,9 @@ class Txn extends DataClass implements Insertable<Txn> {
       'createdAt': serializer.toJson<String>(createdAt),
       'updatedAt': serializer.toJson<String>(updatedAt),
       'deletedAt': serializer.toJson<String?>(deletedAt),
+      'lat': serializer.toJson<double?>(lat),
+      'lng': serializer.toJson<double?>(lng),
+      'place': serializer.toJson<String?>(place),
     };
   }
 
@@ -1269,6 +1355,9 @@ class Txn extends DataClass implements Insertable<Txn> {
     String? createdAt,
     String? updatedAt,
     Value<String?> deletedAt = const Value.absent(),
+    Value<double?> lat = const Value.absent(),
+    Value<double?> lng = const Value.absent(),
+    Value<String?> place = const Value.absent(),
   }) => Txn(
     id: id ?? this.id,
     spentAt: spentAt ?? this.spentAt,
@@ -1292,6 +1381,9 @@ class Txn extends DataClass implements Insertable<Txn> {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    lat: lat.present ? lat.value : this.lat,
+    lng: lng.present ? lng.value : this.lng,
+    place: place.present ? place.value : this.place,
   );
   Txn copyWithCompanion(TxnsCompanion data) {
     return Txn(
@@ -1327,6 +1419,9 @@ class Txn extends DataClass implements Insertable<Txn> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      lat: data.lat.present ? data.lat.value : this.lat,
+      lng: data.lng.present ? data.lng.value : this.lng,
+      place: data.place.present ? data.place.value : this.place,
     );
   }
 
@@ -1350,13 +1445,16 @@ class Txn extends DataClass implements Insertable<Txn> {
           ..write('confidence: $confidence, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('lat: $lat, ')
+          ..write('lng: $lng, ')
+          ..write('place: $place')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     spentAt,
     merchant,
@@ -1375,7 +1473,10 @@ class Txn extends DataClass implements Insertable<Txn> {
     createdAt,
     updatedAt,
     deletedAt,
-  );
+    lat,
+    lng,
+    place,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1397,7 +1498,10 @@ class Txn extends DataClass implements Insertable<Txn> {
           other.confidence == this.confidence &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.lat == this.lat &&
+          other.lng == this.lng &&
+          other.place == this.place);
 }
 
 class TxnsCompanion extends UpdateCompanion<Txn> {
@@ -1419,6 +1523,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
   final Value<String> createdAt;
   final Value<String> updatedAt;
   final Value<String?> deletedAt;
+  final Value<double?> lat;
+  final Value<double?> lng;
+  final Value<String?> place;
   final Value<int> rowid;
   const TxnsCompanion({
     this.id = const Value.absent(),
@@ -1439,6 +1546,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.lat = const Value.absent(),
+    this.lng = const Value.absent(),
+    this.place = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TxnsCompanion.insert({
@@ -1460,6 +1570,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     required String createdAt,
     required String updatedAt,
     this.deletedAt = const Value.absent(),
+    this.lat = const Value.absent(),
+    this.lng = const Value.absent(),
+    this.place = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        spentAt = Value(spentAt),
@@ -1488,6 +1601,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     Expression<String>? createdAt,
     Expression<String>? updatedAt,
     Expression<String>? deletedAt,
+    Expression<double>? lat,
+    Expression<double>? lng,
+    Expression<String>? place,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1509,6 +1625,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (lat != null) 'lat': lat,
+      if (lng != null) 'lng': lng,
+      if (place != null) 'place': place,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1532,6 +1651,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     Value<String>? createdAt,
     Value<String>? updatedAt,
     Value<String?>? deletedAt,
+    Value<double?>? lat,
+    Value<double?>? lng,
+    Value<String?>? place,
     Value<int>? rowid,
   }) {
     return TxnsCompanion(
@@ -1553,6 +1675,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      place: place ?? this.place,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1614,6 +1739,15 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<String>(deletedAt.value);
     }
+    if (lat.present) {
+      map['lat'] = Variable<double>(lat.value);
+    }
+    if (lng.present) {
+      map['lng'] = Variable<double>(lng.value);
+    }
+    if (place.present) {
+      map['place'] = Variable<String>(place.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1641,6 +1775,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('lat: $lat, ')
+          ..write('lng: $lng, ')
+          ..write('place: $place, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3971,6 +4108,9 @@ typedef $$TxnsTableCreateCompanionBuilder = TxnsCompanion Function({
   required String createdAt,
   required String updatedAt,
   Value<String?> deletedAt,
+  Value<double?> lat,
+  Value<double?> lng,
+  Value<String?> place,
   Value<int> rowid,
 });
 typedef $$TxnsTableUpdateCompanionBuilder = TxnsCompanion Function({
@@ -3992,6 +4132,9 @@ typedef $$TxnsTableUpdateCompanionBuilder = TxnsCompanion Function({
   Value<String> createdAt,
   Value<String> updatedAt,
   Value<String?> deletedAt,
+  Value<double?> lat,
+  Value<double?> lng,
+  Value<String?> place,
   Value<int> rowid,
 });
 
@@ -4090,6 +4233,21 @@ class $$TxnsTableFilterComposer extends Composer<_$AppDatabase, $TxnsTable> {
 
   ColumnFilters<String> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get lat => $composableBuilder(
+    column: $table.lat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get lng => $composableBuilder(
+    column: $table.lng,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get place => $composableBuilder(
+    column: $table.place,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4191,6 +4349,21 @@ class $$TxnsTableOrderingComposer extends Composer<_$AppDatabase, $TxnsTable> {
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get lat => $composableBuilder(
+    column: $table.lat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get lng => $composableBuilder(
+    column: $table.lng,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get place => $composableBuilder(
+    column: $table.place,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TxnsTableAnnotationComposer
@@ -4269,6 +4442,15 @@ class $$TxnsTableAnnotationComposer
 
   GeneratedColumn<String> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<double> get lat =>
+      $composableBuilder(column: $table.lat, builder: (column) => column);
+
+  GeneratedColumn<double> get lng =>
+      $composableBuilder(column: $table.lng, builder: (column) => column);
+
+  GeneratedColumn<String> get place =>
+      $composableBuilder(column: $table.place, builder: (column) => column);
 }
 
 class $$TxnsTableTableManager
@@ -4317,6 +4499,9 @@ class $$TxnsTableTableManager
                 Value<String> createdAt = const Value.absent(),
                 Value<String> updatedAt = const Value.absent(),
                 Value<String?> deletedAt = const Value.absent(),
+                Value<double?> lat = const Value.absent(),
+                Value<double?> lng = const Value.absent(),
+                Value<String?> place = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TxnsCompanion(
                 id: id,
@@ -4337,6 +4522,9 @@ class $$TxnsTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                lat: lat,
+                lng: lng,
+                place: place,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4359,6 +4547,9 @@ class $$TxnsTableTableManager
                 required String createdAt,
                 required String updatedAt,
                 Value<String?> deletedAt = const Value.absent(),
+                Value<double?> lat = const Value.absent(),
+                Value<double?> lng = const Value.absent(),
+                Value<String?> place = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TxnsCompanion.insert(
                 id: id,
@@ -4379,6 +4570,9 @@ class $$TxnsTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                lat: lat,
+                lng: lng,
+                place: place,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../core/format.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../data/location.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 import '../core/pay_types.dart';
@@ -40,6 +41,7 @@ class _AddPageState extends ConsumerState<AddPage> {
   bool _saving = false;
   bool _loading = false;
   bool _categoryTouched = false;
+  SpotGrab? _spot; // where you are, for a new entry
 
   /// Typing a shop you have used before picks the category you chose last time.
   Future<void> _applyRule(String merchant) async {
@@ -54,6 +56,8 @@ class _AddPageState extends ConsumerState<AddPage> {
     if (widget.editId != null) {
       _loading = true;
       _load();
+    } else {
+      _spot = SpotGrab(ref.read(dbProvider));
     }
   }
 
@@ -125,6 +129,7 @@ class _AddPageState extends ConsumerState<AddPage> {
     }
     final now = nowIso();
     final old = _existing;
+    final spot = old == null && !income ? await _spot?.take() : null;
     final note = _note.text.trim();
     await ref.read(dbProvider).saveTxn(
           TxnsCompanion.insert(
@@ -145,6 +150,9 @@ class _AddPageState extends ConsumerState<AddPage> {
             source: Value(old?.source ?? 'manual'),
             reference: Value(old?.reference),
             confidence: Value(old?.confidence),
+            lat: Value(old?.lat ?? spot?.lat),
+            lng: Value(old?.lng ?? spot?.lng),
+            place: Value(old?.place),
           ),
           const [],
         );

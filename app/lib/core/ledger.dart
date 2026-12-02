@@ -13,6 +13,18 @@ class Friend {
 }
 
 /// Money a friend owes you for one bill.
+/// An old Quick add split saved what each friend owes but no record of who shared it.
+/// Rebuilds one: the friends from their bills, and the bill total as your share plus what they owe.
+({Set<String> friends, int totalCents}) splitFromDebts(Iterable<Debt> debts, int myShareCents) {
+  final friends = <String>{};
+  var owed = 0;
+  for (final d in debts) {
+    friends.add(d.friendId);
+    owed += d.cents;
+  }
+  return (friends: friends, totalCents: myShareCents + owed);
+}
+
 class Debt {
   Debt({required this.id, required this.friendId, required this.date, required this.title, required this.cents, this.items = const [], this.txnId});
   final String id;
