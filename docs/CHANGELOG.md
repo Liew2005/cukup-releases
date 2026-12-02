@@ -2,6 +2,10 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.0.1 (build 12), 2 December 2026
+
+- The "Did you pay these?" card on Home: past five payments, "Show all" opens every waiting payment in a sheet over a dimmed Home. Save or Delete each one there; the sheet closes when none are left.
+
 ## 2.0.0 (build 11), 2 December 2026
 
 The first major version. It brings together the work planned as v11 and v12.

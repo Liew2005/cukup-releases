@@ -20,11 +20,97 @@ const _cardTypes = {'credit_card': 'Credit card', 'debit': 'Debit'};
 String shortWhen(Detected d) => '${d.date.substring(8, 10)}/${d.date.substring(5, 7)} ${d.time}';
 
 /// Home: payments Cukup noticed, waiting for a yes or no. Shows nothing when there are none.
-/// Tap a row to check the details first; Save keeps the guess shown under it.
+/// Tap a row to check the details first; Save keeps the guess shown under it. Past five, "Show all" opens the full list.
 class DetectedCard extends ConsumerWidget {
   const DetectedCard({super.key});
 
-  Future<void> _save(BuildContext context, WidgetRef ref, Detected d) async {
+  static const _shown = 5;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pending = ref.watch(detectedProvider);
+    if (pending.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+        decoration: BoxDecoration(color: Brand.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.amber, width: 1.5)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(pending.length == 1 ? 'Did you pay this?' : 'Did you pay these?', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const Text('Not saved yet. Nothing is recorded until you tap Save.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+          for (final d in pending.take(_shown)) _DetectedRow(d),
+          if (pending.length > _shown)
+            TextButton(
+              onPressed: () => _showAll(context),
+              style: TextButton.styleFrom(foregroundColor: Brand.forest, minimumSize: const Size(48, 48), padding: const EdgeInsets.only(right: 8)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Show all ${pending.length}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 2),
+                const Icon(Icons.chevron_right, size: 20),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _showAll(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => const _AllDetectedSheet(),
+      );
+}
+
+/// Every payment waiting for a Save or Delete, over a dimmed Home. Rows leave as they are answered; it closes when none are left.
+class _AllDetectedSheet extends ConsumerWidget {
+  const _AllDetectedSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(detectedProvider, (_, next) {
+      if (next.isEmpty && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    });
+    final pending = ref.watch(detectedProvider);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      minChildSize: 0.4,
+      maxChildSize: 1,
+      builder: (context, scroll) => Container(
+        decoration: const BoxDecoration(color: Brand.card, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        child: CustomScrollView(controller: scroll, slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 12, 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Brand.line, borderRadius: BorderRadius.circular(2)))),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(child: Text('Did you pay these? (${pending.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                  IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => Navigator.of(context).pop()),
+                ]),
+                const Text('Not saved yet. Nothing is recorded until you tap Save.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+              ]),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 24),
+            sliver: SliverList.builder(itemCount: pending.length, itemBuilder: (_, i) => _DetectedRow(pending[i], key: ValueKey(pending[i].id))),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// One detected payment: amount and shop, the guess it would be saved under, Save and Delete. Tap it to check the details first.
+class _DetectedRow extends ConsumerWidget {
+  const _DetectedRow(this.d, {super.key});
+  final Detected d;
+
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
     final c = ref.read(detectedProvider.notifier);
     if (c.payFor(d) == null) {
       context.push('/confirm/${d.id}'); // a card Cukup has not been told about: ask
@@ -36,35 +122,20 @@ class DetectedCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pending = ref.watch(detectedProvider);
-    if (pending.isEmpty) return const SizedBox.shrink();
     final c = ref.read(detectedProvider.notifier);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-        decoration: BoxDecoration(color: Brand.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.amber, width: 1.5)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(pending.length == 1 ? 'Did you pay this?' : 'Did you pay these?', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const Text('Not saved yet. Nothing is recorded until you tap Save.', style: TextStyle(fontSize: 12, color: Brand.muted)),
-          for (final d in pending.take(5))
-            InkWell(
-              onTap: () => context.push('/confirm/${d.id}'),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${rm(d.cents)} · ${d.merchant}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      Text([c.guessFor(d)?.name, d.card ?? c.methodFor(d) ?? payTypeLabels[c.payFor(d)], d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
-                    ]),
-                  ),
-                  TextButton(onPressed: () => _save(context, ref, d), style: TextButton.styleFrom(foregroundColor: Brand.forest), child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800))),
-                  IconButton(icon: const Icon(Icons.delete_outline, size: 20), tooltip: 'Delete, do not log it', color: Brand.muted, onPressed: () => c.dismiss(d)),
-                ]),
-              ),
-            ),
-          if (pending.length > 5) Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: Text('and ${pending.length - 5} more', style: const TextStyle(fontSize: 12, color: Brand.muted))),
+    return InkWell(
+      onTap: () => context.push('/confirm/${d.id}'),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${rm(d.cents)} · ${d.merchant}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Text([c.guessFor(d)?.name, d.card ?? c.methodFor(d) ?? payTypeLabels[c.payFor(d)], d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+            ]),
+          ),
+          TextButton(onPressed: () => _save(context, ref), style: TextButton.styleFrom(foregroundColor: Brand.forest), child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800))),
+          IconButton(icon: const Icon(Icons.delete_outline, size: 20), tooltip: 'Delete, do not log it', color: Brand.muted, onPressed: () => c.dismiss(d)),
         ]),
       ),
     );
