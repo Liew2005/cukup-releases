@@ -1,4 +1,5 @@
 import '../data/db.dart';
+import 'pay_types.dart';
 import 'time.dart';
 
 /// What the Activity screen is narrowed down to. Everything left at its default shows all entries.
@@ -10,7 +11,7 @@ class TxnFilter {
   final String period; // all | week | month | last_month | custom
   final String? from; // YYYY-MM-DD, used when period is custom
   final String? to;
-  final String? paymentType; // cash | debit | ewallet | credit_card | spaylater
+  final String? paymentType; // a payment method's name, or a type (cash | debit | ewallet | credit_card | spaylater)
   final bool outsideCap; // only spending that does not count toward the weekly cap
 
   /// True when the sheet's filters (not the search box or the chips above the list) are narrowing the list.
@@ -57,7 +58,7 @@ List<Txn> applyFilter(List<Txn> txns, TxnFilter f, {required String today, Map<i
     for (final t in txns)
       if ((f.direction == 'all' || t.direction == f.direction) &&
           (f.categoryId == null || t.categoryId == f.categoryId) &&
-          (f.paymentType == null || (t.direction == 'spend' && t.paymentType == f.paymentType)) &&
+          (f.paymentType == null || (t.direction == 'spend' && (t.paymentType == f.paymentType || paidWith(t.paymentType, t.paymentMethod).toLowerCase() == f.paymentType!.toLowerCase()))) &&
           (!f.outsideCap || (t.direction == 'spend' && !t.countsTowardCap)) &&
           (range == null || (t.spentAt.compareTo(range.from) >= 0 && t.spentAt.compareTo(range.to) <= 0)) &&
           (q.isEmpty || '${t.merchant} ${t.note ?? ''} ${categoryNames[t.categoryId] ?? ''}'.toLowerCase().contains(q)))

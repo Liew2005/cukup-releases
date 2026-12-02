@@ -230,7 +230,7 @@ object PaymentPrompt {
             return Notification.Action.Builder(null, label, PendingIntent.getBroadcast(c, code * 4 + slot, i, flags)).build()
         }
         val amount = String.format(Locale.US, "RM %,.2f", s.cents / 100.0)
-        val body = listOfNotNull(ctx.categoryFor(s.shop), PaymentDetect.payLabel(pay) ?: s.card, s.app).joinToString(" · ")
+        val body = listOfNotNull(ctx.categoryFor(s.shop), s.card ?: PaymentDetect.payLabel(pay), s.app).joinToString(" · ")
         val b = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_cukup)
             .setContentTitle("$amount · ${s.shop ?: s.app}")

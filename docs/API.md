@@ -25,7 +25,7 @@ Login is rate limited to 5 failures per IP per 15 minutes (`429 too_many_attempt
 | PUT | `/transactions/:id` | Create or replace an entry. The id is a client UUID, so the call is idempotent. |
 | DELETE | `/transactions/:id` | Soft delete. |
 
-Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`income`), `receipt_total_cents`, `tax_cents`, `category_id`, `payment_type` (`cash`, `debit`, `credit_card`, `spaylater`, `ewallet`), `counts_toward_cap`, `note`, `source` (`scan`, `manual`, `quick`, `import`, `recurring`), `reference`, `confidence`, and up to 100 `items` of `{ id, name, price_cents, included }`. Amounts are capped at RM 1,000,000.
+Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`income`), `receipt_total_cents`, `tax_cents`, `category_id`, `payment_type` (`cash`, `debit`, `credit_card`, `spaylater`, `ewallet`), `payment_method` (the method's name, optional), `counts_toward_cap`, `note` (shown as the description), `source` (`scan`, `manual`, `quick`, `import`, `recurring`), `reference`, `confidence`, and up to 100 `items` of `{ id, name, price_cents, included }`. Amounts are capped at RM 1,000,000.
 
 ## Summaries
 
@@ -42,6 +42,15 @@ Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`inco
 | POST | `/categories` | Body `{ name, kind, cap_default }`. Names are unique (case-insensitive), up to 40 categories. |
 | PUT | `/categories/:id` | Rename, reorder (`sort_order`) or change `cap_default`. "Other" and "Other income" cannot be renamed. |
 | DELETE | `/categories/:id` | Moves the category's entries, repeating items and shop rules to "Other" / "Other income", then removes it. The two fallbacks cannot be deleted. |
+
+## Payment methods
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/payment-methods` | Your payment methods: `{ id, name, type, sort_order }`. Starts with E-wallet, Debit, Credit card, Cash and SPayLater. |
+| POST | `/payment-methods` | Body `{ name, type }`. `type` is `cash`, `debit`, `ewallet`, `credit_card` or `spaylater`. Names are unique (case-insensitive), up to 40 methods. |
+| PUT | `/payment-methods/:id` | Rename, change type or reorder (`sort_order`). |
+| DELETE | `/payment-methods/:id` | Removes it from the list. Entries keep the name they were saved with. The last method cannot be deleted. |
 | GET, PUT | `/rules`, `/rules/:merchant_key` | Learned merchant to category rules. |
 | GET, PUT, DELETE | `/bills`, `/bills/:id` | Bills such as SPayLater. |
 | GET, PUT, DELETE | `/recurring`, `/recurring/:id` | Repeating income and spending. |

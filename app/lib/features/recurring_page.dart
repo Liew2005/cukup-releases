@@ -11,9 +11,11 @@ import '../data/db.dart';
 import '../data/providers.dart';
 import '../data/recurring_poster.dart';
 import '../theme/theme.dart';
+import '../core/pay_types.dart';
+import 'category_picker.dart';
 import 'chips.dart';
+import 'payment_picker.dart';
 
-const _payments = {'cash': 'Cash', 'debit': 'Debit', 'ewallet': 'E-wallet', 'credit_card': 'Credit card', 'spaylater': 'SPayLater'};
 
 String _ordinal(int n) => '$n${n % 10 == 1 && n != 11 ? 'st' : n % 10 == 2 && n != 12 ? 'nd' : n % 10 == 3 && n != 13 ? 'rd' : 'th'}';
 
@@ -107,6 +109,7 @@ class _RecurringFormState extends ConsumerState<_RecurringForm> {
   late final _amount = TextEditingController(text: widget.item == null ? '' : (widget.item!.amountCents / 100).toStringAsFixed(2));
   late String _direction = widget.item?.direction ?? 'spend';
   late String _payment = widget.item?.paymentType ?? 'debit';
+  late String? _method = widget.item?.paymentMethod;
   late int _day = widget.item?.dayOfMonth ?? 1;
   late bool _counts = widget.item?.countsTowardCap ?? false;
   late int? _categoryId = widget.item?.categoryId;
@@ -135,6 +138,7 @@ class _RecurringFormState extends ConsumerState<_RecurringForm> {
           amountCents: Value(cents),
           categoryId: Value(catId),
           paymentType: Value(_direction == 'income' ? 'debit' : _payment),
+          paymentMethod: Value(_direction == 'income' ? null : (_method ?? payTypeLabels[_payment])),
           dayOfMonth: Value(_day),
           countsTowardCap: Value(_direction == 'spend' && _payment != 'spaylater' && _counts),
           active: Value(old?.active ?? true),
@@ -187,11 +191,14 @@ class _RecurringFormState extends ConsumerState<_RecurringForm> {
           ),
           const SizedBox(height: 14),
           const FieldLabel('Category'),
-          PickChips<int>(options: kindCats, selected: selected, onSelected: (id) => setState(() => _categoryId = id)),
+          CategoryPicker(kind: _direction, selected: selected, onSelected: (id) => setState(() => _categoryId = id)),
           if (_direction == 'spend') ...[
             const SizedBox(height: 14),
             const FieldLabel('Paid with'),
-            PickChips<String>(options: _payments, selected: _payment, onSelected: (p) => setState(() => _payment = p)),
+            PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+              _payment = m.type;
+              _method = m.name;
+            })),
             if (_payment != 'spaylater')
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

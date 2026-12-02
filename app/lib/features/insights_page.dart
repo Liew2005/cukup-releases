@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
+import '../core/pay_types.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/providers.dart';
@@ -87,6 +88,12 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
     }
     final slices = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final total = slices.fold<int>(0, (s, e) => s + e.value);
+    final methodSums = <String, int>{};
+    for (final t in inRange.where((t) => t.direction == 'spend')) {
+      final k = paidWith(t.paymentType, t.paymentMethod);
+      methodSums[k] = (methodSums[k] ?? 0) + t.amountCents;
+    }
+    final byMethod = methodSums.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final shown = (_categoryId == null ? ofDirection : ofDirection.where((t) => t.categoryId == _categoryId).toList());
 
     Widget chip(String label, bool on, VoidCallback onTap) => Padding(
@@ -204,6 +211,21 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
                     ]),
                   ),
                 ),
+              ),
+          ],
+          if (_direction == 'spend' && byMethod.length > 1) ...[
+            const SizedBox(height: 22),
+            const Text('By payment method', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            for (final e in byMethod)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(children: [
+                  Expanded(child: Text(e.key, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+                  Text('${(e.value * 100 / spent).round()}%', style: const TextStyle(fontSize: 13, color: Brand.muted)),
+                  const SizedBox(width: 12),
+                  Text(rm(e.value), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                ]),
               ),
           ],
           const SizedBox(height: 22),

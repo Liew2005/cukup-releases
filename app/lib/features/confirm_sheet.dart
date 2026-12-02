@@ -8,11 +8,14 @@ import '../data/db.dart';
 import '../data/detected.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
+import '../core/pay_types.dart';
 import 'cap_switch.dart';
+import 'category_picker.dart';
+import 'payment_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
 
-const _payments = {'ewallet': 'E-wallet', 'debit': 'Debit', 'credit_card': 'Credit card', 'cash': 'Cash'};
+const _cardTypes = {'credit_card': 'Credit card', 'debit': 'Debit'};
 
 String shortWhen(Detected d) => '${d.date.substring(8, 10)}/${d.date.substring(5, 7)} ${d.time}';
 
@@ -53,7 +56,7 @@ class DetectedCard extends ConsumerWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${rm(d.cents)} · ${d.merchant}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      Text([c.guessFor(d)?.name, _payments[c.payFor(d)] ?? d.card, d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                      Text([c.guessFor(d)?.name, d.card ?? c.methodFor(d) ?? payTypeLabels[c.payFor(d)], d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
                     ]),
                   ),
                   TextButton(onPressed: () => _save(context, ref, d), style: TextButton.styleFrom(foregroundColor: Brand.forest), child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -80,6 +83,8 @@ class ConfirmPage extends ConsumerStatefulWidget {
 class _ConfirmPageState extends ConsumerState<ConfirmPage> {
   final _amount = TextEditingController();
   final _shop = TextEditingController();
+  final _note = TextEditingController();
+  String? _method;
   Detected? _d;
   bool _loading = true;
   bool _saving = false;
@@ -99,6 +104,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
   void dispose() {
     _amount.dispose();
     _shop.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -115,6 +121,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
         _shop.text = d.merchant;
         _catId = c.guessFor(d)?.id;
         _pay = c.payFor(d);
+        _method = d.card ?? c.methodFor(d) ?? payTypeLabels[_pay];
       }
     });
   }
@@ -146,7 +153,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
     final catName = cats.where((c) => c.id == catId).firstOrNull?.name;
     await ref.read(detectedProvider.notifier).save(
           d,
-          ConfirmChoice(merchant: shop, cents: cents, categoryId: _catTouched || shop != d.merchant ? catId : null, paymentType: _pay, countsTowardCap: _capOverride ?? capDefault(catName)),
+          ConfirmChoice(merchant: shop, cents: cents, categoryId: _catTouched || shop != d.merchant ? catId : null, paymentType: _pay, paymentMethod: _method, note: _note.text.trim(), countsTowardCap: _capOverride ?? capDefault(catName)),
         );
     if (mounted) context.pop();
   }
@@ -185,15 +192,23 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
         TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800), decoration: const InputDecoration(labelText: 'Amount', prefixText: 'RM ')),
         const SizedBox(height: 12),
         TextField(controller: _shop, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Where')),
+        const SizedBox(height: 10),
+        DescriptionField(controller: _note),
         const SizedBox(height: 16),
         const FieldLabel('Category'),
-        PickChips<int>(options: options, selected: selected, onSelected: (id) => setState(() {
+        CategoryPicker(kind: 'spend', selected: selected, onSelected: (id) => setState(() {
           _catId = id;
           _catTouched = true;
         })),
         const SizedBox(height: 16),
         FieldLabel(d.card == null ? 'Paid with' : 'Paid with · ${d.card}'),
-        PickChips<String>(options: _payments, selected: _pay, onSelected: (p) => setState(() => _pay = p)),
+        if (d.card != null && ref.read(detectedProvider.notifier).payFor(d) == null)
+          PickChips<String>(options: _cardTypes, selected: _pay, onSelected: (p) => setState(() => _pay = p))
+        else
+          PaymentPicker(selected: _method, onSelected: (m) => setState(() {
+            _pay = m.type;
+            _method = m.name;
+          })),
         if (d.card != null && ref.read(detectedProvider.notifier).payFor(d) == null)
           const Padding(padding: EdgeInsets.only(top: 6), child: Text('First time Cukup has seen this card. Pick credit or debit and it will remember.', style: TextStyle(fontSize: 12, color: Brand.muted))),
         CapSwitch(value: _capOverride ?? capDefault(options[selected]), onChanged: (v) => setState(() => _capOverride = v)),

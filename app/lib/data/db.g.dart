@@ -342,6 +342,292 @@ class CategoriesCompanion extends UpdateCompanion<Cat> {
   }
 }
 
+class $PaymentMethodsTable extends PaymentMethods
+    with TableInfo<$PaymentMethodsTable, PayMethod> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaymentMethodsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, type, sortOrder];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payment_methods';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PayMethod> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PayMethod map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PayMethod(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $PaymentMethodsTable createAlias(String alias) {
+    return $PaymentMethodsTable(attachedDatabase, alias);
+  }
+}
+
+class PayMethod extends DataClass implements Insertable<PayMethod> {
+  final int id;
+  final String name;
+  final String type;
+  final int sortOrder;
+  const PayMethod({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['type'] = Variable<String>(type);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  PaymentMethodsCompanion toCompanion(bool nullToAbsent) {
+    return PaymentMethodsCompanion(
+      id: Value(id),
+      name: Value(name),
+      type: Value(type),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory PayMethod.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PayMethod(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      type: serializer.fromJson<String>(json['type']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'type': serializer.toJson<String>(type),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  PayMethod copyWith({int? id, String? name, String? type, int? sortOrder}) =>
+      PayMethod(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        type: type ?? this.type,
+        sortOrder: sortOrder ?? this.sortOrder,
+      );
+  PayMethod copyWithCompanion(PaymentMethodsCompanion data) {
+    return PayMethod(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      type: data.type.present ? data.type.value : this.type,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PayMethod(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, type, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PayMethod &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.type == this.type &&
+          other.sortOrder == this.sortOrder);
+}
+
+class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> type;
+  final Value<int> sortOrder;
+  const PaymentMethodsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.type = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+  });
+  PaymentMethodsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String type,
+    this.sortOrder = const Value.absent(),
+  }) : name = Value(name),
+       type = Value(type);
+  static Insertable<PayMethod> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? type,
+    Expression<int>? sortOrder,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (type != null) 'type': type,
+      if (sortOrder != null) 'sort_order': sortOrder,
+    });
+  }
+
+  PaymentMethodsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? type,
+    Value<int>? sortOrder,
+  }) {
+    return PaymentMethodsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      type: type ?? this.type,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentMethodsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -446,6 +732,17 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _paymentMethodMeta = const VerificationMeta(
+    'paymentMethod',
+  );
+  @override
+  late final GeneratedColumn<String> paymentMethod = GeneratedColumn<String>(
+    'payment_method',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _countsTowardCapMeta = const VerificationMeta(
     'countsTowardCap',
   );
@@ -546,6 +843,7 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
     direction,
     categoryId,
     paymentType,
+    paymentMethod,
     countsTowardCap,
     note,
     source,
@@ -638,6 +936,15 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
       );
     } else if (isInserting) {
       context.missing(_paymentTypeMeta);
+    }
+    if (data.containsKey('payment_method')) {
+      context.handle(
+        _paymentMethodMeta,
+        paymentMethod.isAcceptableOrUnknown(
+          data['payment_method']!,
+          _paymentMethodMeta,
+        ),
+      );
     }
     if (data.containsKey('counts_toward_cap')) {
       context.handle(
@@ -739,6 +1046,10 @@ class $TxnsTable extends Txns with TableInfo<$TxnsTable, Txn> {
         DriftSqlType.string,
         data['${effectivePrefix}payment_type'],
       )!,
+      paymentMethod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_method'],
+      ),
       countsTowardCap: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}counts_toward_cap'],
@@ -790,6 +1101,7 @@ class Txn extends DataClass implements Insertable<Txn> {
   final String direction;
   final int categoryId;
   final String paymentType;
+  final String? paymentMethod;
   final bool countsTowardCap;
   final String? note;
   final String source;
@@ -808,6 +1120,7 @@ class Txn extends DataClass implements Insertable<Txn> {
     required this.direction,
     required this.categoryId,
     required this.paymentType,
+    this.paymentMethod,
     required this.countsTowardCap,
     this.note,
     required this.source,
@@ -831,6 +1144,9 @@ class Txn extends DataClass implements Insertable<Txn> {
     map['direction'] = Variable<String>(direction);
     map['category_id'] = Variable<int>(categoryId);
     map['payment_type'] = Variable<String>(paymentType);
+    if (!nullToAbsent || paymentMethod != null) {
+      map['payment_method'] = Variable<String>(paymentMethod);
+    }
     map['counts_toward_cap'] = Variable<bool>(countsTowardCap);
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
@@ -863,6 +1179,9 @@ class Txn extends DataClass implements Insertable<Txn> {
       direction: Value(direction),
       categoryId: Value(categoryId),
       paymentType: Value(paymentType),
+      paymentMethod: paymentMethod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentMethod),
       countsTowardCap: Value(countsTowardCap),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       source: Value(source),
@@ -895,6 +1214,7 @@ class Txn extends DataClass implements Insertable<Txn> {
       direction: serializer.fromJson<String>(json['direction']),
       categoryId: serializer.fromJson<int>(json['categoryId']),
       paymentType: serializer.fromJson<String>(json['paymentType']),
+      paymentMethod: serializer.fromJson<String?>(json['paymentMethod']),
       countsTowardCap: serializer.fromJson<bool>(json['countsTowardCap']),
       note: serializer.fromJson<String?>(json['note']),
       source: serializer.fromJson<String>(json['source']),
@@ -918,6 +1238,7 @@ class Txn extends DataClass implements Insertable<Txn> {
       'direction': serializer.toJson<String>(direction),
       'categoryId': serializer.toJson<int>(categoryId),
       'paymentType': serializer.toJson<String>(paymentType),
+      'paymentMethod': serializer.toJson<String?>(paymentMethod),
       'countsTowardCap': serializer.toJson<bool>(countsTowardCap),
       'note': serializer.toJson<String?>(note),
       'source': serializer.toJson<String>(source),
@@ -939,6 +1260,7 @@ class Txn extends DataClass implements Insertable<Txn> {
     String? direction,
     int? categoryId,
     String? paymentType,
+    Value<String?> paymentMethod = const Value.absent(),
     bool? countsTowardCap,
     Value<String?> note = const Value.absent(),
     String? source,
@@ -959,6 +1281,9 @@ class Txn extends DataClass implements Insertable<Txn> {
     direction: direction ?? this.direction,
     categoryId: categoryId ?? this.categoryId,
     paymentType: paymentType ?? this.paymentType,
+    paymentMethod: paymentMethod.present
+        ? paymentMethod.value
+        : this.paymentMethod,
     countsTowardCap: countsTowardCap ?? this.countsTowardCap,
     note: note.present ? note.value : this.note,
     source: source ?? this.source,
@@ -987,6 +1312,9 @@ class Txn extends DataClass implements Insertable<Txn> {
       paymentType: data.paymentType.present
           ? data.paymentType.value
           : this.paymentType,
+      paymentMethod: data.paymentMethod.present
+          ? data.paymentMethod.value
+          : this.paymentMethod,
       countsTowardCap: data.countsTowardCap.present
           ? data.countsTowardCap.value
           : this.countsTowardCap,
@@ -1014,6 +1342,7 @@ class Txn extends DataClass implements Insertable<Txn> {
           ..write('direction: $direction, ')
           ..write('categoryId: $categoryId, ')
           ..write('paymentType: $paymentType, ')
+          ..write('paymentMethod: $paymentMethod, ')
           ..write('countsTowardCap: $countsTowardCap, ')
           ..write('note: $note, ')
           ..write('source: $source, ')
@@ -1037,6 +1366,7 @@ class Txn extends DataClass implements Insertable<Txn> {
     direction,
     categoryId,
     paymentType,
+    paymentMethod,
     countsTowardCap,
     note,
     source,
@@ -1059,6 +1389,7 @@ class Txn extends DataClass implements Insertable<Txn> {
           other.direction == this.direction &&
           other.categoryId == this.categoryId &&
           other.paymentType == this.paymentType &&
+          other.paymentMethod == this.paymentMethod &&
           other.countsTowardCap == this.countsTowardCap &&
           other.note == this.note &&
           other.source == this.source &&
@@ -1079,6 +1410,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
   final Value<String> direction;
   final Value<int> categoryId;
   final Value<String> paymentType;
+  final Value<String?> paymentMethod;
   final Value<bool> countsTowardCap;
   final Value<String?> note;
   final Value<String> source;
@@ -1098,6 +1430,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     this.direction = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.paymentType = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
     this.countsTowardCap = const Value.absent(),
     this.note = const Value.absent(),
     this.source = const Value.absent(),
@@ -1118,6 +1451,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     this.direction = const Value.absent(),
     required int categoryId,
     required String paymentType,
+    this.paymentMethod = const Value.absent(),
     this.countsTowardCap = const Value.absent(),
     this.note = const Value.absent(),
     this.source = const Value.absent(),
@@ -1145,6 +1479,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     Expression<String>? direction,
     Expression<int>? categoryId,
     Expression<String>? paymentType,
+    Expression<String>? paymentMethod,
     Expression<bool>? countsTowardCap,
     Expression<String>? note,
     Expression<String>? source,
@@ -1165,6 +1500,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
       if (direction != null) 'direction': direction,
       if (categoryId != null) 'category_id': categoryId,
       if (paymentType != null) 'payment_type': paymentType,
+      if (paymentMethod != null) 'payment_method': paymentMethod,
       if (countsTowardCap != null) 'counts_toward_cap': countsTowardCap,
       if (note != null) 'note': note,
       if (source != null) 'source': source,
@@ -1187,6 +1523,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     Value<String>? direction,
     Value<int>? categoryId,
     Value<String>? paymentType,
+    Value<String?>? paymentMethod,
     Value<bool>? countsTowardCap,
     Value<String?>? note,
     Value<String>? source,
@@ -1207,6 +1544,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
       direction: direction ?? this.direction,
       categoryId: categoryId ?? this.categoryId,
       paymentType: paymentType ?? this.paymentType,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       countsTowardCap: countsTowardCap ?? this.countsTowardCap,
       note: note ?? this.note,
       source: source ?? this.source,
@@ -1248,6 +1586,9 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
     }
     if (paymentType.present) {
       map['payment_type'] = Variable<String>(paymentType.value);
+    }
+    if (paymentMethod.present) {
+      map['payment_method'] = Variable<String>(paymentMethod.value);
     }
     if (countsTowardCap.present) {
       map['counts_toward_cap'] = Variable<bool>(countsTowardCap.value);
@@ -1291,6 +1632,7 @@ class TxnsCompanion extends UpdateCompanion<Txn> {
           ..write('direction: $direction, ')
           ..write('categoryId: $categoryId, ')
           ..write('paymentType: $paymentType, ')
+          ..write('paymentMethod: $paymentMethod, ')
           ..write('countsTowardCap: $countsTowardCap, ')
           ..write('note: $note, ')
           ..write('source: $source, ')
@@ -2589,6 +2931,17 @@ class $RecurringItemsTable extends RecurringItems
     requiredDuringInsert: false,
     defaultValue: const Constant('debit'),
   );
+  static const VerificationMeta _paymentMethodMeta = const VerificationMeta(
+    'paymentMethod',
+  );
+  @override
+  late final GeneratedColumn<String> paymentMethod = GeneratedColumn<String>(
+    'payment_method',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _dayOfMonthMeta = const VerificationMeta(
     'dayOfMonth',
   );
@@ -2648,6 +3001,7 @@ class $RecurringItemsTable extends RecurringItems
     amountCents,
     categoryId,
     paymentType,
+    paymentMethod,
     dayOfMonth,
     countsTowardCap,
     active,
@@ -2709,6 +3063,15 @@ class $RecurringItemsTable extends RecurringItems
         paymentType.isAcceptableOrUnknown(
           data['payment_type']!,
           _paymentTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_method')) {
+      context.handle(
+        _paymentMethodMeta,
+        paymentMethod.isAcceptableOrUnknown(
+          data['payment_method']!,
+          _paymentMethodMeta,
         ),
       );
     }
@@ -2775,6 +3138,10 @@ class $RecurringItemsTable extends RecurringItems
         DriftSqlType.string,
         data['${effectivePrefix}payment_type'],
       )!,
+      paymentMethod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_method'],
+      ),
       dayOfMonth: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}day_of_month'],
@@ -2807,6 +3174,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
   final int amountCents;
   final int categoryId;
   final String paymentType;
+  final String? paymentMethod;
   final int dayOfMonth;
   final bool countsTowardCap;
   final bool active;
@@ -2818,6 +3186,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
     required this.amountCents,
     required this.categoryId,
     required this.paymentType,
+    this.paymentMethod,
     required this.dayOfMonth,
     required this.countsTowardCap,
     required this.active,
@@ -2832,6 +3201,9 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
     map['amount_cents'] = Variable<int>(amountCents);
     map['category_id'] = Variable<int>(categoryId);
     map['payment_type'] = Variable<String>(paymentType);
+    if (!nullToAbsent || paymentMethod != null) {
+      map['payment_method'] = Variable<String>(paymentMethod);
+    }
     map['day_of_month'] = Variable<int>(dayOfMonth);
     map['counts_toward_cap'] = Variable<bool>(countsTowardCap);
     map['active'] = Variable<bool>(active);
@@ -2849,6 +3221,9 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
       amountCents: Value(amountCents),
       categoryId: Value(categoryId),
       paymentType: Value(paymentType),
+      paymentMethod: paymentMethod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentMethod),
       dayOfMonth: Value(dayOfMonth),
       countsTowardCap: Value(countsTowardCap),
       active: Value(active),
@@ -2870,6 +3245,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
       amountCents: serializer.fromJson<int>(json['amountCents']),
       categoryId: serializer.fromJson<int>(json['categoryId']),
       paymentType: serializer.fromJson<String>(json['paymentType']),
+      paymentMethod: serializer.fromJson<String?>(json['paymentMethod']),
       dayOfMonth: serializer.fromJson<int>(json['dayOfMonth']),
       countsTowardCap: serializer.fromJson<bool>(json['countsTowardCap']),
       active: serializer.fromJson<bool>(json['active']),
@@ -2886,6 +3262,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
       'amountCents': serializer.toJson<int>(amountCents),
       'categoryId': serializer.toJson<int>(categoryId),
       'paymentType': serializer.toJson<String>(paymentType),
+      'paymentMethod': serializer.toJson<String?>(paymentMethod),
       'dayOfMonth': serializer.toJson<int>(dayOfMonth),
       'countsTowardCap': serializer.toJson<bool>(countsTowardCap),
       'active': serializer.toJson<bool>(active),
@@ -2900,6 +3277,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
     int? amountCents,
     int? categoryId,
     String? paymentType,
+    Value<String?> paymentMethod = const Value.absent(),
     int? dayOfMonth,
     bool? countsTowardCap,
     bool? active,
@@ -2911,6 +3289,9 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
     amountCents: amountCents ?? this.amountCents,
     categoryId: categoryId ?? this.categoryId,
     paymentType: paymentType ?? this.paymentType,
+    paymentMethod: paymentMethod.present
+        ? paymentMethod.value
+        : this.paymentMethod,
     dayOfMonth: dayOfMonth ?? this.dayOfMonth,
     countsTowardCap: countsTowardCap ?? this.countsTowardCap,
     active: active ?? this.active,
@@ -2930,6 +3311,9 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
       paymentType: data.paymentType.present
           ? data.paymentType.value
           : this.paymentType,
+      paymentMethod: data.paymentMethod.present
+          ? data.paymentMethod.value
+          : this.paymentMethod,
       dayOfMonth: data.dayOfMonth.present
           ? data.dayOfMonth.value
           : this.dayOfMonth,
@@ -2952,6 +3336,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
           ..write('amountCents: $amountCents, ')
           ..write('categoryId: $categoryId, ')
           ..write('paymentType: $paymentType, ')
+          ..write('paymentMethod: $paymentMethod, ')
           ..write('dayOfMonth: $dayOfMonth, ')
           ..write('countsTowardCap: $countsTowardCap, ')
           ..write('active: $active, ')
@@ -2968,6 +3353,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
     amountCents,
     categoryId,
     paymentType,
+    paymentMethod,
     dayOfMonth,
     countsTowardCap,
     active,
@@ -2983,6 +3369,7 @@ class RecurringItem extends DataClass implements Insertable<RecurringItem> {
           other.amountCents == this.amountCents &&
           other.categoryId == this.categoryId &&
           other.paymentType == this.paymentType &&
+          other.paymentMethod == this.paymentMethod &&
           other.dayOfMonth == this.dayOfMonth &&
           other.countsTowardCap == this.countsTowardCap &&
           other.active == this.active &&
@@ -2996,6 +3383,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
   final Value<int> amountCents;
   final Value<int> categoryId;
   final Value<String> paymentType;
+  final Value<String?> paymentMethod;
   final Value<int> dayOfMonth;
   final Value<bool> countsTowardCap;
   final Value<bool> active;
@@ -3008,6 +3396,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
     this.amountCents = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.paymentType = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
     this.dayOfMonth = const Value.absent(),
     this.countsTowardCap = const Value.absent(),
     this.active = const Value.absent(),
@@ -3021,6 +3410,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
     required int amountCents,
     required int categoryId,
     this.paymentType = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
     this.dayOfMonth = const Value.absent(),
     this.countsTowardCap = const Value.absent(),
     this.active = const Value.absent(),
@@ -3037,6 +3427,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
     Expression<int>? amountCents,
     Expression<int>? categoryId,
     Expression<String>? paymentType,
+    Expression<String>? paymentMethod,
     Expression<int>? dayOfMonth,
     Expression<bool>? countsTowardCap,
     Expression<bool>? active,
@@ -3050,6 +3441,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
       if (amountCents != null) 'amount_cents': amountCents,
       if (categoryId != null) 'category_id': categoryId,
       if (paymentType != null) 'payment_type': paymentType,
+      if (paymentMethod != null) 'payment_method': paymentMethod,
       if (dayOfMonth != null) 'day_of_month': dayOfMonth,
       if (countsTowardCap != null) 'counts_toward_cap': countsTowardCap,
       if (active != null) 'active': active,
@@ -3065,6 +3457,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
     Value<int>? amountCents,
     Value<int>? categoryId,
     Value<String>? paymentType,
+    Value<String?>? paymentMethod,
     Value<int>? dayOfMonth,
     Value<bool>? countsTowardCap,
     Value<bool>? active,
@@ -3078,6 +3471,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
       amountCents: amountCents ?? this.amountCents,
       categoryId: categoryId ?? this.categoryId,
       paymentType: paymentType ?? this.paymentType,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       dayOfMonth: dayOfMonth ?? this.dayOfMonth,
       countsTowardCap: countsTowardCap ?? this.countsTowardCap,
       active: active ?? this.active,
@@ -3107,6 +3501,9 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
     if (paymentType.present) {
       map['payment_type'] = Variable<String>(paymentType.value);
     }
+    if (paymentMethod.present) {
+      map['payment_method'] = Variable<String>(paymentMethod.value);
+    }
     if (dayOfMonth.present) {
       map['day_of_month'] = Variable<int>(dayOfMonth.value);
     }
@@ -3134,6 +3531,7 @@ class RecurringItemsCompanion extends UpdateCompanion<RecurringItem> {
           ..write('amountCents: $amountCents, ')
           ..write('categoryId: $categoryId, ')
           ..write('paymentType: $paymentType, ')
+          ..write('paymentMethod: $paymentMethod, ')
           ..write('dayOfMonth: $dayOfMonth, ')
           ..write('countsTowardCap: $countsTowardCap, ')
           ..write('active: $active, ')
@@ -3148,6 +3546,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
+  late final $PaymentMethodsTable paymentMethods = $PaymentMethodsTable(this);
   late final $TxnsTable txns = $TxnsTable(this);
   late final $TxnItemsTable txnItems = $TxnItemsTable(this);
   late final $PendingOpsTable pendingOps = $PendingOpsTable(this);
@@ -3160,6 +3559,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     categories,
+    paymentMethods,
     txns,
     txnItems,
     pendingOps,
@@ -3366,6 +3766,192 @@ typedef $$CategoriesTableProcessedTableManager =
       Cat,
       PrefetchHooks Function()
     >;
+typedef $$PaymentMethodsTableCreateCompanionBuilder =
+    PaymentMethodsCompanion Function({
+      Value<int> id,
+      required String name,
+      required String type,
+      Value<int> sortOrder,
+    });
+typedef $$PaymentMethodsTableUpdateCompanionBuilder =
+    PaymentMethodsCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<String> type,
+      Value<int> sortOrder,
+    });
+
+class $$PaymentMethodsTableFilterComposer
+    extends Composer<_$AppDatabase, $PaymentMethodsTable> {
+  $$PaymentMethodsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PaymentMethodsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PaymentMethodsTable> {
+  $$PaymentMethodsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PaymentMethodsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PaymentMethodsTable> {
+  $$PaymentMethodsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+}
+
+class $$PaymentMethodsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PaymentMethodsTable,
+          PayMethod,
+          $$PaymentMethodsTableFilterComposer,
+          $$PaymentMethodsTableOrderingComposer,
+          $$PaymentMethodsTableAnnotationComposer,
+          $$PaymentMethodsTableCreateCompanionBuilder,
+          $$PaymentMethodsTableUpdateCompanionBuilder,
+          (
+            PayMethod,
+            BaseReferences<_$AppDatabase, $PaymentMethodsTable, PayMethod>,
+          ),
+          PayMethod,
+          PrefetchHooks Function()
+        > {
+  $$PaymentMethodsTableTableManager(
+    _$AppDatabase db,
+    $PaymentMethodsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaymentMethodsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaymentMethodsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PaymentMethodsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+              }) => PaymentMethodsCompanion(
+                id: id,
+                name: name,
+                type: type,
+                sortOrder: sortOrder,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required String type,
+                Value<int> sortOrder = const Value.absent(),
+              }) => PaymentMethodsCompanion.insert(
+                id: id,
+                name: name,
+                type: type,
+                sortOrder: sortOrder,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PaymentMethodsTable, PayMethod>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PaymentMethodsTable,
+                    PayMethod
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PaymentMethodsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PaymentMethodsTable,
+      PayMethod,
+      $$PaymentMethodsTableFilterComposer,
+      $$PaymentMethodsTableOrderingComposer,
+      $$PaymentMethodsTableAnnotationComposer,
+      $$PaymentMethodsTableCreateCompanionBuilder,
+      $$PaymentMethodsTableUpdateCompanionBuilder,
+      (
+        PayMethod,
+        BaseReferences<_$AppDatabase, $PaymentMethodsTable, PayMethod>,
+      ),
+      PayMethod,
+      PrefetchHooks Function()
+    >;
 typedef $$TxnsTableCreateCompanionBuilder = TxnsCompanion Function({
   required String id,
   required String spentAt,
@@ -3376,6 +3962,7 @@ typedef $$TxnsTableCreateCompanionBuilder = TxnsCompanion Function({
   Value<String> direction,
   required int categoryId,
   required String paymentType,
+  Value<String?> paymentMethod,
   Value<bool> countsTowardCap,
   Value<String?> note,
   Value<String> source,
@@ -3396,6 +3983,7 @@ typedef $$TxnsTableUpdateCompanionBuilder = TxnsCompanion Function({
   Value<String> direction,
   Value<int> categoryId,
   Value<String> paymentType,
+  Value<String?> paymentMethod,
   Value<bool> countsTowardCap,
   Value<String?> note,
   Value<String> source,
@@ -3457,6 +4045,11 @@ class $$TxnsTableFilterComposer extends Composer<_$AppDatabase, $TxnsTable> {
 
   ColumnFilters<String> get paymentType => $composableBuilder(
     column: $table.paymentType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3554,6 +4147,11 @@ class $$TxnsTableOrderingComposer extends Composer<_$AppDatabase, $TxnsTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get countsTowardCap => $composableBuilder(
     column: $table.countsTowardCap,
     builder: (column) => ColumnOrderings(column),
@@ -3639,6 +4237,11 @@ class $$TxnsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get countsTowardCap => $composableBuilder(
     column: $table.countsTowardCap,
     builder: (column) => column,
@@ -3705,6 +4308,7 @@ class $$TxnsTableTableManager
                 Value<String> direction = const Value.absent(),
                 Value<int> categoryId = const Value.absent(),
                 Value<String> paymentType = const Value.absent(),
+                Value<String?> paymentMethod = const Value.absent(),
                 Value<bool> countsTowardCap = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String> source = const Value.absent(),
@@ -3724,6 +4328,7 @@ class $$TxnsTableTableManager
                 direction: direction,
                 categoryId: categoryId,
                 paymentType: paymentType,
+                paymentMethod: paymentMethod,
                 countsTowardCap: countsTowardCap,
                 note: note,
                 source: source,
@@ -3745,6 +4350,7 @@ class $$TxnsTableTableManager
                 Value<String> direction = const Value.absent(),
                 required int categoryId,
                 required String paymentType,
+                Value<String?> paymentMethod = const Value.absent(),
                 Value<bool> countsTowardCap = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String> source = const Value.absent(),
@@ -3764,6 +4370,7 @@ class $$TxnsTableTableManager
                 direction: direction,
                 categoryId: categoryId,
                 paymentType: paymentType,
+                paymentMethod: paymentMethod,
                 countsTowardCap: countsTowardCap,
                 note: note,
                 source: source,
@@ -4515,6 +5122,7 @@ typedef $$RecurringItemsTableCreateCompanionBuilder =
       required int amountCents,
       required int categoryId,
       Value<String> paymentType,
+      Value<String?> paymentMethod,
       Value<int> dayOfMonth,
       Value<bool> countsTowardCap,
       Value<bool> active,
@@ -4529,6 +5137,7 @@ typedef $$RecurringItemsTableUpdateCompanionBuilder =
       Value<int> amountCents,
       Value<int> categoryId,
       Value<String> paymentType,
+      Value<String?> paymentMethod,
       Value<int> dayOfMonth,
       Value<bool> countsTowardCap,
       Value<bool> active,
@@ -4572,6 +5181,11 @@ class $$RecurringItemsTableFilterComposer
 
   ColumnFilters<String> get paymentType => $composableBuilder(
     column: $table.paymentType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4635,6 +5249,11 @@ class $$RecurringItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get dayOfMonth => $composableBuilder(
     column: $table.dayOfMonth,
     builder: (column) => ColumnOrderings(column),
@@ -4686,6 +5305,11 @@ class $$RecurringItemsTableAnnotationComposer
 
   GeneratedColumn<String> get paymentType => $composableBuilder(
     column: $table.paymentType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
     builder: (column) => column,
   );
 
@@ -4747,6 +5371,7 @@ class $$RecurringItemsTableTableManager
                 Value<int> amountCents = const Value.absent(),
                 Value<int> categoryId = const Value.absent(),
                 Value<String> paymentType = const Value.absent(),
+                Value<String?> paymentMethod = const Value.absent(),
                 Value<int> dayOfMonth = const Value.absent(),
                 Value<bool> countsTowardCap = const Value.absent(),
                 Value<bool> active = const Value.absent(),
@@ -4759,6 +5384,7 @@ class $$RecurringItemsTableTableManager
                 amountCents: amountCents,
                 categoryId: categoryId,
                 paymentType: paymentType,
+                paymentMethod: paymentMethod,
                 dayOfMonth: dayOfMonth,
                 countsTowardCap: countsTowardCap,
                 active: active,
@@ -4773,6 +5399,7 @@ class $$RecurringItemsTableTableManager
                 required int amountCents,
                 required int categoryId,
                 Value<String> paymentType = const Value.absent(),
+                Value<String?> paymentMethod = const Value.absent(),
                 Value<int> dayOfMonth = const Value.absent(),
                 Value<bool> countsTowardCap = const Value.absent(),
                 Value<bool> active = const Value.absent(),
@@ -4785,6 +5412,7 @@ class $$RecurringItemsTableTableManager
                 amountCents: amountCents,
                 categoryId: categoryId,
                 paymentType: paymentType,
+                paymentMethod: paymentMethod,
                 dayOfMonth: dayOfMonth,
                 countsTowardCap: countsTowardCap,
                 active: active,
@@ -4831,6 +5459,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$CategoriesTableTableManager get categories =>
       $$CategoriesTableTableManager(_db, _db.categories);
+  $$PaymentMethodsTableTableManager get paymentMethods =>
+      $$PaymentMethodsTableTableManager(_db, _db.paymentMethods);
   $$TxnsTableTableManager get txns => $$TxnsTableTableManager(_db, _db.txns);
   $$TxnItemsTableTableManager get txnItems =>
       $$TxnItemsTableTableManager(_db, _db.txnItems);

@@ -136,6 +136,12 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => context.push('/categories'),
               ),
               ListTile(
+                title: const Text('Payment methods'),
+                subtitle: const Text('Your cards and wallets, like AmBank Visa or TNG', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/payment-methods'),
+              ),
+              ListTile(
                 title: const Text('Detect payments'),
                 subtitle: const Text('Notices TNG, ShopeePay, Grab and bank payments and asks to save them', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 trailing: const Icon(Icons.chevron_right),

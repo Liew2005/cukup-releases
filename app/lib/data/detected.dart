@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/cap_rule.dart';
 import '../core/pay_notif.dart';
+import '../core/pay_types.dart';
 import '../core/time.dart';
 import 'db.dart';
 import 'providers.dart';
@@ -67,11 +68,13 @@ Future<List<LogLine>> detectedLog() async => readInbox(await _readFile(), const 
 
 /// What you chose on the Confirm sheet. Anything left null keeps what was detected.
 class ConfirmChoice {
-  const ConfirmChoice({this.merchant, this.cents, this.categoryId, this.paymentType, this.countsTowardCap});
+  const ConfirmChoice({this.merchant, this.cents, this.categoryId, this.paymentType, this.paymentMethod, this.note, this.countsTowardCap});
   final String? merchant;
   final int? cents;
   final int? categoryId;
   final String? paymentType;
+  final String? paymentMethod;
+  final String? note;
   final bool? countsTowardCap;
 }
 
@@ -100,6 +103,14 @@ class DetectedController extends Notifier<List<Detected>> {
 
   /// The category a detection would be saved under, for showing before Save.
   Cat? guessFor(Detected d) => _guess[d.id];
+
+  List<PayMethod> _methods = const [];
+
+  /// Your payment method named like the app it came from ("TNG eWallet"), if you have one.
+  String? methodFor(Detected d) {
+    final app = d.app.toLowerCase();
+    return _methods.where((m) => m.name.toLowerCase() == app || app.startsWith(m.name.toLowerCase()) || m.name.toLowerCase().startsWith(app)).firstOrNull?.name;
+  }
 
   /// What the card was last saved as, or null when it is new.
   String? payFor(Detected d) => d.paymentType(_cards);
@@ -137,6 +148,11 @@ class DetectedController extends Notifier<List<Detected>> {
       } catch (_) {
         _cards = const {};
       }
+      try {
+        _methods = await ref.read(paymentMethodsProvider.future);
+      } catch (_) {
+        _methods = builtInMethods;
+      }
       final inbox = readInbox(await _readFile(), await _done());
       var changed = false;
       for (final d in inbox.toSave) {
@@ -170,6 +186,8 @@ class DetectedController extends Notifier<List<Detected>> {
     final cat = cats.where((x) => x.id == c.categoryId).firstOrNull ?? await _categoryFor(merchant, cats);
     if (cat == null) return false;
     final pay = c.paymentType ?? d.paymentType(_cards) ?? 'credit_card';
+    final method = c.paymentMethod ?? d.card ?? methodFor(d) ?? payTypeLabels[pay];
+    final note = (c.note ?? '').trim();
     final now = nowIso();
     await _db.saveTxn(
       TxnsCompanion.insert(
@@ -179,12 +197,13 @@ class DetectedController extends Notifier<List<Detected>> {
         amountCents: c.cents ?? d.cents,
         categoryId: cat.id,
         paymentType: pay,
+        paymentMethod: Value(method),
         createdAt: now,
         updatedAt: now,
         direction: const Value('spend'),
         countsTowardCap: Value(pay != 'spaylater' && (c.countsTowardCap ?? capDefault(cat.name))),
         source: const Value('import'),
-        note: Value('Detected from ${d.app}, saved ${d.via == 'banner' ? 'from the banner' : 'in the app'}'),
+        note: Value(note.isEmpty ? null : note),
       ),
       const [],
     );
@@ -193,7 +212,19 @@ class DetectedController extends Notifier<List<Detected>> {
       _cards = {..._cards, d.card!.toLowerCase(): pay};
       await _db.setKv(_cardsKey, jsonEncode(_cards));
     }
+    if (d.card != null) await _addCardMethod(d.card!, pay);
     return true;
+  }
+
+  /// A card seen in Google Wallet becomes one of your payment methods, so it can be picked by hand later.
+  /// Best effort: offline, it is simply added the next time a payment with that card is saved.
+  Future<void> _addCardMethod(String card, String type) async {
+    if (_methods.any((m) => m.name.toLowerCase() == card.toLowerCase())) return;
+    try {
+      final api = ref.read(apiProvider);
+      await api.addPaymentMethod(card, type);
+      await refreshPaymentMethods(api, _db);
+    } catch (_) {}
   }
 
   /// A payment saved under the app's name ("CIMB") whose shop a second app has since supplied.

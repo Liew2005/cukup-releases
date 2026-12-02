@@ -6,19 +6,25 @@ import 'package:uuid/uuid.dart';
 
 import '../core/format.dart';
 import '../core/ledger.dart';
-import '../core/split_bill.dart';
 import '../core/quick.dart' show applyKey;
-import '../data/ledger.dart';
-import 'friend_picker.dart';
+import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../data/ledger.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 import 'cap_switch.dart';
+import 'category_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
+import 'friend_picker.dart';
+import 'payment_picker.dart';
 
-/// Fast spending entry: type where, key in the amount, save.
+/// The key under which the method last used at a shop is remembered (synced with the other settings).
+String payMethodKey(String shop) => 'paymethod.${shop.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim()}';
+
+/// Fast spending entry: where, a description, category, how you paid, the amount, save.
+/// Splitting with friends sits behind a switch so the page stays short.
 class QuickPage extends ConsumerStatefulWidget {
   const QuickPage({super.key});
   @override
@@ -28,9 +34,14 @@ class QuickPage extends ConsumerStatefulWidget {
 class _QuickPageState extends ConsumerState<QuickPage> {
   String _amount = '';
   final _name = TextEditingController();
+  final _note = TextEditingController();
   int? _catId; // chosen category; follows the shop's learned category until you tap one yourself
   bool _catManual = false;
-  bool? _capOverride; // null follows the category: Bills stays out of the cap
+  String? _method; // payment method name; follows the shop's last one until you tap one yourself
+  String _payType = 'ewallet';
+  bool _methodManual = false;
+  bool? _capOverride; // null follows the category
+  bool _splitting = false;
   Set<String> _friends = {}; // friends sharing this bill; empty means it is all yours
   bool _treat = false;
   bool _saving = false;
@@ -39,24 +50,39 @@ class _QuickPageState extends ConsumerState<QuickPage> {
   @override
   void dispose() {
     _name.dispose();
+    _note.dispose();
     super.dispose();
   }
 
-
-  /// Typing a shop you have used before suggests its usual category.
+  /// Typing a shop you have used before brings back its usual category and payment method.
   Future<void> _nameChanged(String v) async {
-    if (_catManual || v.trim().isEmpty) return;
-    final learned = await ref.read(dbProvider).getRule(v.trim());
-    if (learned != null && mounted && !_catManual && _name.text == v) setState(() => _catId = learned);
+    final shop = v.trim();
+    if (shop.isEmpty) return;
+    final db = ref.read(dbProvider);
+    if (!_catManual) {
+      final learned = await db.getRule(shop);
+      if (learned != null && mounted && !_catManual && _name.text == v) setState(() => _catId = learned);
+    }
+    if (!_methodManual) {
+      final name = await db.getKv(payMethodKey(shop));
+      final m = (ref.read(paymentMethodsProvider).asData?.value ?? builtInMethods).where((x) => x.name == name).firstOrNull;
+      if (m != null && mounted && !_methodManual && _name.text == v) {
+        setState(() {
+          _method = m.name;
+          _payType = m.type;
+        });
+      }
+    }
   }
 
   /// Even split of the bill: you and the friends who came. A treat puts it all on you.
   Map<String, int> _split(int cents) => _friends.isEmpty ? {me: cents} : splitTotals([Slot(cents, {me, ..._friends}, treat: _treat)], cents);
 
-  Future<void> _save(List<Cat> cats) async {
+  Future<void> _save(List<Cat> cats, PayMethod fallbackMethod) async {
     final bill = parseCents(_amount);
     final cents = bill == null ? null : (_split(bill)[me] ?? 0); // only your share is your spending
     final name = _name.text.trim();
+    final note = _note.text.trim();
     if (cents == null || cents <= 0) return setState(() => _error = 'Key in an amount first.');
     if (name.isEmpty) return setState(() => _error = 'Where did you spend it?');
     final db = ref.read(dbProvider);
@@ -64,7 +90,8 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     var catId = _catId ?? await db.getRule(name);
     catId ??= spendCats.firstOrNull?.id;
     if (catId == null) return setState(() => _error = 'Categories have not loaded yet. Open Home once while online.');
-    const payment = 'ewallet'; // More options has the full form with payment type, date and note
+    final method = _method ?? fallbackMethod.name;
+    final type = _method == null ? fallbackMethod.type : _payType;
     setState(() {
       _saving = true;
       _error = null;
@@ -76,6 +103,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     }
     final now = nowIso();
     final txnId = const Uuid().v4();
+    final catName = cats.where((c) => c.id == catId).firstOrNull?.name;
     await db.saveTxn(
       TxnsCompanion.insert(
         id: txnId,
@@ -83,21 +111,24 @@ class _QuickPageState extends ConsumerState<QuickPage> {
         merchant: name,
         amountCents: cents,
         categoryId: catId,
-        paymentType: payment,
+        paymentType: type,
         createdAt: now,
         updatedAt: now,
+        paymentMethod: Value(method),
         direction: const Value('spend'),
-        countsTowardCap: Value(_capOverride ?? capDefault(cats.where((c) => c.id == catId).firstOrNull?.name)),
+        countsTowardCap: Value(type != 'spaylater' && (_capOverride ?? capDefault(catName))),
+        note: Value(note.isEmpty ? null : note),
         source: const Value('quick'),
       ),
       const [],
     );
     await db.learnRule(name, catId);
-    if (_friends.isNotEmpty) {
+    await db.setKv(payMethodKey(name), method);
+    if (_splitting && _friends.isNotEmpty) {
       final split = _split(bill!);
       await ref.read(ledgerProvider.notifier).addDebts([
         for (final f in _friends)
-          if ((split[f] ?? 0) > 0) Debt(id: const Uuid().v4(), friendId: f, date: todayKL(), title: name, cents: split[f]!, items: const ['even split'], txnId: txnId),
+          if ((split[f] ?? 0) > 0) Debt(id: const Uuid().v4(), friendId: f, date: todayKL(), title: note.isEmpty ? name : '$name · $note', cents: split[f]!, items: const ['even split'], txnId: txnId),
       ]);
     }
     ref.read(syncProvider.notifier).run();
@@ -107,9 +138,13 @@ class _QuickPageState extends ConsumerState<QuickPage> {
   @override
   Widget build(BuildContext context) {
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
+    final methods = ref.watch(paymentMethodsProvider).asData?.value ?? builtInMethods;
+    final fallback = methods.first;
     final cents = parseCents(_amount);
     final spendCats = cats.where((c) => c.kind == 'spend').toList();
-    final selectedCat = _catId ?? spendCats.firstOrNull?.id;
+    final selectedCat = _catId != null && spendCats.any((c) => c.id == _catId) ? _catId : spendCats.firstOrNull?.id;
+    final payType = _method == null ? fallback.type : _payType;
+    final split = _splitting && _friends.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -119,32 +154,62 @@ class _QuickPageState extends ConsumerState<QuickPage> {
       ),
       body: SafeArea(
         child: Column(children: [
-          // The form: scrolls when there are many categories or friends.
+          // The form: scrolls when there are many categories, methods or friends.
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 TextField(controller: _name, textCapitalization: TextCapitalization.words, onChanged: _nameChanged, decoration: const InputDecoration(labelText: 'Where')),
+                const SizedBox(height: 10),
+                DescriptionField(controller: _note),
                 const SizedBox(height: 16),
                 const FieldLabel('Category'),
-                PickChips<int>(
-                  options: {for (final c in spendCats) c.id: c.name},
+                CategoryPicker(
+                  kind: 'spend',
                   selected: selectedCat,
                   onSelected: (id) => setState(() {
                     _catId = id;
                     _catManual = true;
                   }),
                 ),
-                const SizedBox(height: 8),
-                CapSwitch(value: _capOverride ?? capDefault(spendCats.where((c) => c.id == selectedCat).firstOrNull?.name), onChanged: (v) => setState(() => _capOverride = v)),
-                const FieldLabel('Split evenly with'),
-                FriendChips(selected: _friends, onChanged: (s) => setState(() => _friends = s)),
-                if (_friends.isNotEmpty)
-                  Row(children: [
-                    Expanded(child: Text(cents == null || cents <= 0 ? 'Key in the bill to see the split.' : 'You pay ${rm(_split(cents)[me] ?? 0)}, they owe ${rm(cents - (_split(cents)[me] ?? 0))} in total', style: const TextStyle(fontSize: 13, color: Brand.muted))),
-                    const Text('Treat', style: TextStyle(fontWeight: FontWeight.w600)),
-                    Switch(value: _treat, activeThumbColor: Brand.paper, activeTrackColor: Brand.forest, onChanged: (v) => setState(() => _treat = v)),
-                  ]),
+                const SizedBox(height: 16),
+                const FieldLabel('Paid with'),
+                PaymentPicker(
+                  selected: _method ?? fallback.name,
+                  onSelected: (m) => setState(() {
+                    _method = m.name;
+                    _payType = m.type;
+                    _methodManual = true;
+                  }),
+                ),
+                if (payType == 'spaylater')
+                  const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted)))
+                else
+                  CapSwitch(value: _capOverride ?? capDefault(spendCats.where((c) => c.id == selectedCat).firstOrNull?.name), onChanged: (v) => setState(() => _capOverride = v)),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Split with friends'),
+                  subtitle: Text(_splitting ? 'Key in the whole bill. Only your share is your spending.' : 'Off: the whole amount is yours', style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                  value: _splitting,
+                  activeThumbColor: Brand.paper,
+                  activeTrackColor: Brand.forest,
+                  onChanged: (v) => setState(() {
+                    _splitting = v;
+                    if (!v) {
+                      _friends = {};
+                      _treat = false;
+                    }
+                  }),
+                ),
+                if (_splitting) ...[
+                  FriendChips(selected: _friends, onChanged: (s) => setState(() => _friends = s)),
+                  if (_friends.isNotEmpty)
+                    Row(children: [
+                      Expanded(child: Text(cents == null || cents <= 0 ? 'Key in the bill to see the split.' : 'You pay ${rm(_split(cents)[me] ?? 0)}, they owe ${rm(cents - (_split(cents)[me] ?? 0))} in total', style: const TextStyle(fontSize: 13, color: Brand.muted))),
+                      const Text('Treat', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Switch(value: _treat, activeThumbColor: Brand.paper, activeTrackColor: Brand.forest, onChanged: (v) => setState(() => _treat = v)),
+                    ]),
+                ],
               ]),
             ),
           ),
@@ -157,6 +222,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
                 fit: BoxFit.scaleDown,
                 child: Text(_amount.isEmpty ? 'RM 0' : 'RM $_amount', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: -1.6, color: _amount.isEmpty ? Brand.muted : Brand.forest)),
               ),
+              if (split && cents != null && cents > 0) Text('Your share ${rm(_split(cents)[me] ?? 0)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.muted)),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
               const SizedBox(height: 4),
               _Keypad(onKey: (k) => setState(() {
@@ -166,7 +232,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(onPressed: _saving || cents == null || cents <= 0 ? null : () => _save(cats), child: const Text('Save')),
+                child: FilledButton(onPressed: _saving || cents == null || cents <= 0 ? null : () => _save(cats, fallback), child: const Text('Save')),
               ),
             ]),
           ),
@@ -175,6 +241,7 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     );
   }
 }
+
 class _Keypad extends StatelessWidget {
   const _Keypad({required this.onKey});
   final void Function(String) onKey;

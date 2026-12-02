@@ -1,4 +1,4 @@
-﻿import { Hono } from 'hono';
+import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { todayKL } from '../util';
 
@@ -6,7 +6,7 @@ export const exportRoute = new Hono<AppEnv>();
 
 const COLUMNS = [
   'id', 'spent_at', 'direction', 'merchant', 'category', 'amount_rm', 'amount_cents', 'receipt_total_cents',
-  'tax_cents', 'payment_type', 'counts_toward_cap', 'source', 'reference', 'note', 'created_at', 'updated_at', 'deleted_at',
+  'tax_cents', 'payment_type', 'payment_method', 'counts_toward_cap', 'source', 'reference', 'note', 'created_at', 'updated_at', 'deleted_at',
 ] as const;
 
 function cell(v: unknown): string {
@@ -21,7 +21,7 @@ exportRoute.get('/export.csv', async (c) => {
   const res = await c.env.DB
     .prepare(
       `SELECT t.id, t.spent_at, t.direction, t.merchant, c.name AS category, t.amount_cents, t.receipt_total_cents,
-              t.tax_cents, t.payment_type, t.counts_toward_cap, t.source, t.reference, t.note, t.created_at, t.updated_at, t.deleted_at
+              t.tax_cents, t.payment_type, t.payment_method, t.counts_toward_cap, t.source, t.reference, t.note, t.created_at, t.updated_at, t.deleted_at
        FROM transactions t JOIN categories c ON c.id = t.category_id
        ${includeDeleted ? '' : 'WHERE t.deleted_at IS NULL'} ORDER BY t.spent_at, t.created_at`,
     )

@@ -11,7 +11,7 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Tests](https://img.shields.io/badge/tests-129%20Flutter%20%2B%209%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Tests](https://img.shields.io/badge/tests-134%20Flutter%20%2B%209%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -46,8 +46,8 @@ It is a personal project I designed, built, and use every day. It covers the ful
 | **Collect payment** | One-tap reminder message with your pay link and QR, sent through WhatsApp, with contacts picked from the phone. |
 | **Payment detection** | Reads payment notifications from e-wallets, Google Wallet taps and bank apps on the device. A banner drops from the top with the amount, shop, guessed category and payment type, and Save / Delete. Nothing is recorded until Save, and the same purchase reported by two apps is merged into one. |
 | **Screenshot import** | Share a Touch 'n Go or bank payment screenshot to Cukup. Amount, payee, reference and date are read on the phone. |
-| **Quick add** | Tap a usual shop, key in an amount, save. Categories are learned from past choices. |
-| **Custom categories** | Add, rename, reorder and delete categories. Each one has a "counts toward weekly cap" setting, so bills and utilities can be recorded without eating the week. |
+| **Quick add** | Where, a description, category and payment method, then the amount on a keypad that never leaves the screen. Splitting with friends sits behind a switch. Categories and payment methods are learned per shop. |
+| **Custom categories and payment methods** | Add, rename and delete categories and your own payment methods ("AmBank Visa", "TNG") right from any entry form. Each category has a "counts toward weekly cap" setting; each method has a type, so the rules (SPayLater outside the cap) still apply. Insights shows spending per method. |
 | **Bills and recurring** | SPayLater and other bills, plus rent, salary and subscriptions that post themselves each month, including months missed while the app was closed. |
 | **Savings sweep** | Money left under last week's cap can be moved toward a savings goal in one tap. |
 | **Insights** | Period totals, a category donut, an 8-week trend and a weekly pace chart. A "Month in review" sums up each month: spent versus the month before, money in and kept, where it went, the biggest purchase and weeks finished under the cap. |

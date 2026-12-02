@@ -22,8 +22,8 @@ void main() {
   test('writes a header and one row per entry', () {
     final csv = buildCsv([_t()], {1: 'Food'});
     final lines = csv.trim().split('\r\n');
-    expect(lines.first, 'date,merchant,type,category,amount_rm,payment,counts_toward_cap,note,source');
-    expect(lines[1], '2026-11-03,Kopitiam,spend,Food,12.50,cash,yes,,manual');
+    expect(lines.first, 'date,merchant,type,category,amount_rm,payment,payment_method,counts_toward_cap,description,source');
+    expect(lines[1], '2026-11-03,Kopitiam,spend,Food,12.50,cash,,yes,,manual');
   });
 
   test('quotes commas and quotes, and defuses formulas', () {

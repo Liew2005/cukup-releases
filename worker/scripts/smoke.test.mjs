@@ -216,3 +216,39 @@ test('app state: stores a kv document, newest write wins, rejects bad shapes', a
   assert.equal((await api('PUT', '/state', { doc: doc({ a: '1' }) })).status, 400);
   assert.equal((await api('GET', '/state', null, false)).status, 401);
 });
+
+test('payment methods: add, rename, retype, delete; entries keep their method name', async () => {
+  const list0 = (await api('GET', '/payment-methods')).json.payment_methods;
+  assert.ok(list0.some((m) => m.name === 'E-wallet' && m.type === 'ewallet'));
+
+  const name = 'Card ' + uid().slice(1, 9);
+  const made = await api('POST', '/payment-methods', { name, type: 'credit_card' });
+  assert.equal(made.status, 201);
+  const m = made.json.payment_method;
+  assert.equal(m.type, 'credit_card');
+
+  assert.equal((await api('POST', '/payment-methods', { name: name.toUpperCase(), type: 'debit' })).status, 400); // same name
+  assert.equal((await api('POST', '/payment-methods', { name: 'Nope', type: 'bitcoin' })).status, 400);
+
+  const changed = await api('PUT', '/payment-methods/' + m.id, { name: name + ' 2', type: 'debit' });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.json.payment_method.name, name + ' 2');
+  assert.equal(changed.json.payment_method.type, 'debit');
+
+  // an entry remembers the method by name; one without a method still works
+  const id = uid();
+  const put = await api('PUT', '/transactions/' + id, { spent_at: today, merchant: 'Method test', amount_cents: 100, category_id: spendCat, payment_type: 'debit', payment_method: name + ' 2', source: 'manual', note: 'Dinner with friends' });
+  assert.equal(put.status, 200);
+  const got = (await api('GET', '/transactions/' + id)).json.transaction;
+  assert.equal(got.payment_method, name + ' 2');
+  assert.equal(got.note, 'Dinner with friends');
+  const id2 = uid();
+  await api('PUT', '/transactions/' + id2, { spent_at: today, merchant: 'No method', amount_cents: 100, category_id: spendCat, payment_type: 'cash', source: 'manual' });
+  assert.equal((await api('GET', '/transactions/' + id2)).json.transaction.payment_method, null);
+
+  assert.equal((await api('DELETE', '/payment-methods/' + m.id)).status, 200);
+  assert.equal((await api('GET', '/transactions/' + id)).json.transaction.payment_method, name + ' 2'); // entry keeps it
+  assert.equal((await api('DELETE', '/payment-methods/' + m.id)).status, 404);
+  await api('DELETE', '/transactions/' + id);
+  await api('DELETE', '/transactions/' + id2);
+});

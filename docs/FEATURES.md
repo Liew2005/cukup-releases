@@ -15,13 +15,15 @@
 
 **Screenshot import.** Share a Touch 'n Go or bank payment screenshot to Cukup from the Android share sheet. Amount, payee, reference and date are filled in on the Review screen. This works without the server.
 
-**Quick add.** Tap one of your most-used shops (or type one), key in the amount, pick a category and save. The category is learned from what you chose last time at that shop.
+**Quick add.** Type where, add a description if you like, pick a category and how you paid, key in the amount and save. The amount, keypad and Save stay pinned at the bottom of the screen. Typing a shop you have used before brings back its category and payment method. Splitting with friends is behind a "Split with friends" switch, off by default.
 
-**Manual entry.** Add or edit an entry by hand, with category, payment type and note.
+**Manual entry.** "More options" (or Add entry) is the full form, for spending or income: amount, where (or from), description, category, payment method, date. Every entry form has the same Description box right under Where, and the description shows under the shop name in Activity and on Home.
 
 **Counts toward weekly cap.** Add, Quick add, Check and save and the Confirm sheet have a switch for whether an entry counts toward the weekly cap. Its starting position comes from the category (off for Bills by default), and your own choice is kept when you edit. SPayLater purchases never count, because they are repaid through the bill schedule.
 
-**Custom categories.** Settings > Categories lists spending and income categories. Add your own, rename, drag to reorder, and set whether each one counts toward the weekly cap. Deleting a category moves its entries, repeating items and shop rules to Other (or Other income), so nothing is lost. Categories live on the server, so changes need a connection.
+**Custom categories.** Settings > Categories lists spending and income categories. Add your own, rename, drag to reorder, and set whether each one counts toward the weekly cap. The same can be done on the spot from any entry form: "+ New" at the end of the category chips adds one, and holding a chip opens rename and delete. Deleting a category moves its entries, repeating items and shop rules to Other (or Other income), so nothing is lost. Categories live on the server, so changes need a connection.
+
+**Payment methods.** Your own named methods, such as "AmBank Visa", "Maybank debit" or "TNG", each with a type (cash, debit, e-wallet, credit card, SPayLater). The type keeps the rules: SPayLater stays out of the weekly cap. Add, rename, retype or delete them from Settings > Payment methods or on the spot from any form. An entry keeps the method's name, so renaming or deleting a method never changes old entries. A Google Wallet card you answer "credit" or "debit" for is added as a method automatically. Insights lists spending by method.
 
 ## Plan
 
@@ -43,7 +45,7 @@
 
 **Split a receipt.** For each item, tap the people who had it. Several people on one item share it evenly. Quantities are split per unit (three plates of rice can go to three different people). Mark a line as a treat and the friend owes nothing, while it counts toward your own spending.
 
-**Split without a receipt.** On Quick add, pick friends and split evenly, with the same Treat option.
+**Split without a receipt.** On Quick add, turn on "Split with friends", pick friends and split evenly, with the same Treat option.
 
 **Fair charges.** Tax, service charge and rounding are shared in proportion to what each person had, so all shares add up to the receipt total exactly.
 

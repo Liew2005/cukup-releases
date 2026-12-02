@@ -111,7 +111,13 @@ class ApiClient {
   }
 
   Future<List<dynamic>> bills() async => ((await _send('GET', '/bills')) as Map)['bills'] as List<dynamic>;
-  Future<void> addCategory(String name, String kind, bool capDefault) => _send('POST', '/categories', body: {'name': name, 'kind': kind, 'cap_default': capDefault});
+  Future<List<dynamic>> paymentMethods() async => ((await _send('GET', '/payment-methods')) as Map)['payment_methods'] as List<dynamic>;
+  Future<void> addPaymentMethod(String name, String type) => _send('POST', '/payment-methods', body: {'name': name, 'type': type});
+  Future<void> putPaymentMethod(int id, Map<String, dynamic> body) => _send('PUT', '/payment-methods/$id', body: body);
+  Future<void> deletePaymentMethod(int id) => _send('DELETE', '/payment-methods/$id');
+  /// Returns the new category's id.
+  Future<int> addCategory(String name, String kind, bool capDefault) async =>
+      (((await _send('POST', '/categories', body: {'name': name, 'kind': kind, 'cap_default': capDefault})) as Map)['category'] as Map)['id'] as int;
   Future<void> putCategory(int id, Map<String, dynamic> body) => _send('PUT', '/categories/$id', body: body);
   Future<void> deleteCategory(int id) => _send('DELETE', '/categories/$id');
   Future<void> putBill(String id, Map<String, dynamic> body) => _send('PUT', '/bills/$id', body: body);

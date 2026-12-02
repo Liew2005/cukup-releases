@@ -123,6 +123,8 @@ Small settings-like records (savings goal and sweeps, shop-to-category rules, re
 
 Categories are owned by the server and replaced wholesale on each pull, so the phone never has to merge them. Each carries `cap_default`, which sets the starting position of the "counts toward weekly cap" switch for new entries. Deleting a category reassigns its entries, repeating items and shop rules to a fixed fallback ("Other" or "Other income") in one batch and bumps `updated_at`, so the change reaches every device through the normal sync.
 
+Payment methods follow the same pattern: a server-owned list replaced on each pull. An entry stores both the method's **type** (`payment_type`, which the rules use) and its **name** at the time (`payment_method`), so renaming or deleting a method never rewrites history and older entries without a name still read correctly from their type. The phone's database went from schema 4 to 5 for this (one new table, two new nullable columns); the upgrade is covered by a unit test that builds an old-version database and opens it with the new code.
+
 ## Split maths
 
 A bill becomes a list of slots, one per unit ordered. Each slot records who had it; several people on one slot share it evenly, and a slot can be marked as a treat.

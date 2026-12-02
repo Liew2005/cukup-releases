@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { HttpError, type AppEnv } from '../types';
-import { ID_RE, bad, isInt, isValidDate, normIso, normalizeMerchant, oneOf, readJson, reqStr } from '../util';
+import { ID_RE, bad, isInt, isValidDate, normIso, normalizeMerchant, oneOf, optStr, readJson, reqStr } from '../util';
 
 export const rules = new Hono<AppEnv>();
 export const bills = new Hono<AppEnv>();
@@ -97,14 +97,14 @@ recurring.put('/:id', async (c) => {
   const counts = direction === 'spend' && payment !== 'spaylater' && (b.counts_toward_cap === true || b.counts_toward_cap === 1) ? 1 : 0;
   await c.env.DB
     .prepare(
-      `INSERT INTO recurring (id, title, direction, amount_cents, category_id, payment_type, day_of_month, counts_toward_cap, active, last_posted)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO recurring (id, title, direction, amount_cents, category_id, payment_type, payment_method, day_of_month, counts_toward_cap, active, last_posted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET title = excluded.title, direction = excluded.direction, amount_cents = excluded.amount_cents,
-         category_id = excluded.category_id, payment_type = excluded.payment_type, day_of_month = excluded.day_of_month,
+         category_id = excluded.category_id, payment_type = excluded.payment_type, payment_method = excluded.payment_method, day_of_month = excluded.day_of_month,
          counts_toward_cap = excluded.counts_toward_cap, active = excluded.active, last_posted = excluded.last_posted,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), deleted_at = NULL`,
     )
-    .bind(id, reqStr(b.title, 'title', 120), direction, b.amount_cents, b.category_id, payment, b.day_of_month, counts, b.active === false || b.active === 0 ? 0 : 1, lastPosted)
+    .bind(id, reqStr(b.title, 'title', 120), direction, b.amount_cents, b.category_id, payment, optStr(b.payment_method, 'payment_method', 40), b.day_of_month, counts, b.active === false || b.active === 0 ? 0 : 1, lastPosted)
     .run();
   return c.json({ recurring: await c.env.DB.prepare('SELECT * FROM recurring WHERE id = ?').bind(id).first() });
 });

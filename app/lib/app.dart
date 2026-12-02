@@ -9,6 +9,7 @@ import 'features/quick_page.dart';
 import 'features/friends_page.dart';
 import 'features/bills_page.dart';
 import 'features/categories_page.dart';
+import 'features/payment_methods_page.dart';
 import 'features/confirm_sheet.dart';
 import 'features/detected_card.dart';
 import 'features/home_page.dart';
@@ -51,6 +52,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/add', builder: (_, _) => const AddPage()),
       GoRoute(path: '/quick', builder: (_, _) => const QuickPage()),
       GoRoute(path: '/categories', builder: (_, _) => const CategoriesPage()),
+      GoRoute(path: '/payment-methods', builder: (_, _) => const PaymentMethodsPage()),
       GoRoute(
         path: '/confirm/:id',
         pageBuilder: (_, state) => CustomTransitionPage(

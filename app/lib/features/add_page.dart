@@ -9,11 +9,13 @@ import '../core/time.dart';
 import '../data/db.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
+import '../core/pay_types.dart';
 import 'cap_switch.dart';
+import 'category_picker.dart';
+import 'payment_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
 
-const _payments = {'cash': 'Cash', 'debit': 'Debit', 'ewallet': 'E-wallet', 'credit_card': 'Credit card', 'spaylater': 'SPayLater'};
 
 /// Add an entry by hand, or edit an existing one without items (pass [editId]).
 class AddPage extends ConsumerStatefulWidget {
@@ -30,6 +32,7 @@ class _AddPageState extends ConsumerState<AddPage> {
   Txn? _existing;
   String _direction = 'spend';
   String _payment = 'ewallet';
+  String? _method; // the payment method's name; null shows the type
   int? _categoryId;
   bool? _capOverride; // null follows the category: Bills stays out of the cap
   String _date = todayKL();
@@ -63,6 +66,7 @@ class _AddPageState extends ConsumerState<AddPage> {
       _note.text = t.note ?? '';
       _direction = t.direction;
       _payment = t.paymentType;
+      _method = t.paymentMethod;
       _categoryId = t.categoryId;
       _capOverride = t.paymentType == 'spaylater' ? null : t.countsTowardCap;
       _date = t.spentAt;
@@ -130,6 +134,7 @@ class _AddPageState extends ConsumerState<AddPage> {
             amountCents: cents!,
             categoryId: catId!,
             paymentType: payment,
+            paymentMethod: Value(income ? null : (_method ?? payTypeLabels[payment])),
             createdAt: old?.createdAt ?? now,
             updatedAt: now,
             receiptTotalCents: Value(old?.receiptTotalCents),
@@ -151,7 +156,7 @@ class _AddPageState extends ConsumerState<AddPage> {
   @override
   Widget build(BuildContext context) {
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
-    final kindCats = {for (final c in cats.where((c) => c.kind == _direction)) c.id: c.name};
+    final kindCats = {for (final c in cats.where((c) => c.kind == _direction)) c.id: c.name}; // for the cap switch's default
     final selected = _categoryId != null && kindCats.containsKey(_categoryId) ? _categoryId : kindCats.keys.firstOrNull;
     final editing = widget.editId != null;
 
@@ -186,16 +191,21 @@ class _AddPageState extends ConsumerState<AddPage> {
             ),
             const SizedBox(height: 14),
             TextField(controller: _name, onChanged: _applyRule, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: _direction == 'spend' ? 'Where' : 'From')),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
+            DescriptionField(controller: _note),
+            const SizedBox(height: 16),
             const FieldLabel('Category'),
-            PickChips<int>(options: kindCats, selected: selected, onSelected: (id) => setState(() {
+            CategoryPicker(kind: _direction, selected: selected, onSelected: (id) => setState(() {
               _categoryId = id;
               _categoryTouched = true;
             })),
             if (_direction == 'spend') ...[
               const SizedBox(height: 18),
               const FieldLabel('Paid with'),
-              PickChips<String>(options: _payments, selected: _payment, onSelected: (p) => setState(() => _payment = p)),
+              PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+                _payment = m.type;
+                _method = m.name;
+              })),
               if (_payment == 'spaylater')
                 const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted))),
                 if (_payment != 'spaylater') CapSwitch(value: _capOverride ?? capDefault(kindCats[selected]), onChanged: (v) => setState(() => _capOverride = v)),
@@ -207,8 +217,6 @@ class _AddPageState extends ConsumerState<AddPage> {
               borderRadius: BorderRadius.circular(14),
               child: InputDecorator(decoration: const InputDecoration(labelText: 'Date', suffixIcon: Icon(Icons.calendar_today_outlined, size: 20)), child: Text(_date == todayKL() ? 'Today · ${shortDate(_date)}' : shortDate(_date), style: const TextStyle(fontSize: 16))),
             ),
-            const SizedBox(height: 14),
-            TextField(controller: _note, decoration: const InputDecoration(labelText: 'Note (optional)')),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
             const SizedBox(height: 22),
             FilledButton(onPressed: _saving ? null : () => _save(cats), child: Text(editing ? 'Save changes' : 'Save')),

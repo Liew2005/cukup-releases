@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../core/format.dart';
+import '../core/pay_types.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 
-const _paymentLabels = {'cash': 'Cash', 'debit': 'Debit', 'ewallet': 'E-wallet', 'credit_card': 'Credit card', 'spaylater': 'SPayLater'};
 const _sourceLabels = {'scan': 'Scanned receipt', 'manual': 'Added by hand', 'quick': 'Quick add', 'import': 'Shared screenshot', 'recurring': 'Recurring entry'};
 
 String _when(String iso) {
@@ -102,10 +102,10 @@ class TxnDetailPage extends ConsumerWidget {
             const SizedBox(height: 20),
             row('Date', shortDate(t.spentAt)),
             row(income ? 'Type' : 'Category', income ? 'Income · $catName' : catName),
-            if (!income) row('Paid with', _paymentLabels[t.paymentType] ?? t.paymentType),
+            if (!income) row('Paid with', paidWith(t.paymentType, t.paymentMethod)),
             row('Counts toward cap', capNote),
             row('Added', t.id.startsWith('det-') ? 'Detected payment' : _sourceLabels[t.source] ?? t.source),
-            if (t.note != null) row('Note', t.note!),
+            if ((t.note ?? '').trim().isNotEmpty) row('Description', t.note!),
             if (t.reference != null) row('Reference', t.reference!),
             if (items.isNotEmpty) ...[
               const SizedBox(height: 26),

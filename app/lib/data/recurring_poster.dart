@@ -27,6 +27,7 @@ Future<int> postDueRecurring(AppDatabase db) async {
           amountCents: r.amountCents,
           categoryId: r.categoryId,
           paymentType: r.paymentType,
+          paymentMethod: Value(r.paymentMethod),
           createdAt: now,
           updatedAt: now,
           direction: Value(r.direction),

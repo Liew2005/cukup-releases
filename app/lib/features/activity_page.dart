@@ -12,7 +12,6 @@ import 'chips.dart';
 import 'widgets.dart';
 
 const _periods = {'all': 'All time', 'week': 'This week', 'month': 'This month', 'last_month': 'Last month', 'custom': 'Pick dates'};
-const _payments = {'cash': 'Cash', 'debit': 'Debit', 'ewallet': 'E-wallet', 'credit_card': 'Credit card', 'spaylater': 'SPayLater'};
 
 class ActivityPage extends ConsumerStatefulWidget {
   const ActivityPage({super.key});
@@ -39,6 +38,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
   /// Period, paid with and "outside the cap": the filters that do not fit in the chip row.
   Future<void> _openFilters() async {
     var f = _f;
+    final methods = {for (final m in ref.read(paymentMethodsProvider).asData?.value ?? builtInMethods) m.name: m.name};
     final picked = await showModalBottomSheet<TxnFilter>(
       context: context,
       backgroundColor: Brand.paper,
@@ -79,7 +79,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
                 if (f.period == 'custom' && f.from != null && f.to != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${shortDate(f.from!)} to ${shortDate(f.to!)}', style: const TextStyle(fontSize: 13, color: Brand.muted))),
                 const SizedBox(height: 16),
                 const FieldLabel('Paid with'),
-                PickChips<String>(options: {'any': 'Any', ..._payments}, selected: f.paymentType ?? 'any', onSelected: (p) => set(() => f = f.copyWith(paymentType: () => p == 'any' ? null : p))),
+                PickChips<String>(options: {'any': 'Any', ...methods}, selected: f.paymentType ?? 'any', onSelected: (p) => set(() => f = f.copyWith(paymentType: () => p == 'any' ? null : p))),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Only outside the weekly cap'),
@@ -108,7 +108,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
   String _extraLabel() {
     final parts = <String>[
       if (_f.period == 'custom' && _f.from != null && _f.to != null) '${shortDate(_f.from!)} to ${shortDate(_f.to!)}' else if (_f.period != 'all') _periods[_f.period]!,
-      if (_f.paymentType != null) _payments[_f.paymentType]!,
+      if (_f.paymentType != null) _f.paymentType!,
       if (_f.outsideCap) 'Outside the cap',
     ];
     return parts.join(' · ');

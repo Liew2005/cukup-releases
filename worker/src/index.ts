@@ -8,6 +8,7 @@ import { bills, recurring, rules, settings } from './routes/reference';
 import { summary } from './routes/summary';
 import { ledger } from './routes/ledger';
 import { state } from './routes/state';
+import { paymentMethods } from './routes/payment_methods';
 import { transactions } from './routes/transactions';
 import { HttpError, type AppEnv } from './types';
 
@@ -27,6 +28,7 @@ app.route('/recurring', recurring);
 app.route('/settings', settings);
 app.route('/ledger', ledger);
 app.route('/state', state);
+app.route('/payment-methods', paymentMethods);
 app.route('/parse-receipt', parse);
 app.route('/', exportRoute);
 

@@ -16,9 +16,11 @@ import '../theme/theme.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
 import 'friend_picker.dart';
+import 'category_picker.dart';
+import 'payment_picker.dart';
+import '../core/pay_types.dart';
 import 'cap_switch.dart';
 
-const _payments = {'cash': 'Cash', 'debit': 'Debit', 'ewallet': 'E-wallet', 'credit_card': 'Credit card', 'spaylater': 'SPayLater'};
 
 /// One receipt row: [qty] x [unit] cents. Each unit has a set of people who had it:
 /// [me] for yourself plus friend ids; an empty set means it is not yours and nobody owes it (someone else's order).
@@ -100,6 +102,8 @@ class ReviewPage extends ConsumerStatefulWidget {
 
 class _ReviewPageState extends ConsumerState<ReviewPage> {
   final _merchant = TextEditingController();
+  final _note = TextEditingController();
+  String? _method; // the payment method's name; null shows the type
   final _uuid = const Uuid();
   final List<_Line> _lines = [];
   Txn? _existing;
@@ -136,6 +140,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       if (t != null) {
         _existing = t;
         _merchant.text = t.merchant;
+        _note.text = t.note ?? '';
+        _method = t.paymentMethod;
         _date = t.spentAt;
         _sst = t.taxCents;
         _sstLabel = 'Tax and charges';
@@ -178,6 +184,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   @override
   void dispose() {
     _merchant.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -415,7 +422,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             taxCents: Value(_tax),
             direction: const Value('spend'),
             countsTowardCap: Value(_payment != 'spaylater' && (_capOverride ?? capDefault((ref.read(categoriesProvider).asData?.value ?? const <Cat>[]).where((c) => c.id == catId).firstOrNull?.name))),
-            note: Value(_existing?.note),
+            note: Value(_note.text.trim().isEmpty ? null : _note.text.trim()),
+            paymentMethod: Value(_method ?? payTypeLabels[_payment]),
             source: Value(_existing?.source ?? (_isImport ? 'import' : 'scan')),
             reference: Value(_existing?.reference ?? _reference),
             confidence: Value(_confidence),
@@ -473,6 +481,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final n in notes) Text(n, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))]),
               ),
             TextField(controller: _merchant, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Where')),
+            const SizedBox(height: 10),
+            DescriptionField(controller: _note),
             const SizedBox(height: 12),
             InkWell(
               onTap: _pickDate,
@@ -598,10 +608,13 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             ),
             const SizedBox(height: 14),
             const FieldLabel('Category'),
-            PickChips<int>(options: spendCats, selected: selectedCat, onSelected: (id) => setState(() => _categoryId = id)),
+            CategoryPicker(kind: 'spend', selected: selectedCat, onSelected: (id) => setState(() => _categoryId = id)),
             const SizedBox(height: 18),
             const FieldLabel('Paid with'),
-            PickChips<String>(options: _payments, selected: _payment, onSelected: (p) => setState(() => _payment = p)),
+            PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+              _payment = m.type;
+              _method = m.name;
+            })),
             if (_payment == 'spaylater') const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted))),
             if (_payment != 'spaylater') CapSwitch(value: _capOverride ?? capDefault(spendCats[selectedCat]), onChanged: (v) => setState(() => _capOverride = v)),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),

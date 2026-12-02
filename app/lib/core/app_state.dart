@@ -7,7 +7,7 @@ import 'dart:convert';
 const syncedKeys = {'goal.name', 'goal.target_cents', 'detected.cards', 'ledger.paylink', 'setting.carry', 'setting.n_bills', 'setting.n_daily', 'setting.n_weekly', 'setting.n_cap', 'setting.n_monthly'};
 
 /// Key prefixes that are synced: one value per week or per shop.
-const syncedPrefixes = ['sweep.', 'sweepskip.', 'rule.'];
+const syncedPrefixes = ['sweep.', 'sweepskip.', 'rule.', 'paymethod.'];
 
 bool isSynced(String key) => syncedKeys.contains(key) || syncedPrefixes.any(key.startsWith);
 

@@ -25,6 +25,21 @@ class PickChips<T> extends StatelessWidget {
       ]);
 }
 
+/// The Description box that sits under Where on every entry form. Optional, one line that grows as you type.
+class DescriptionField extends StatelessWidget {
+  const DescriptionField({super.key, required this.controller});
+  final TextEditingController controller;
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        minLines: 1,
+        maxLines: 4,
+        maxLength: 200,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Description (optional)', hintText: 'What was it for?', counterText: ''),
+      );
+}
+
 class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key});
   final String text;

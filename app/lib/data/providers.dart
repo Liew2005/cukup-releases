@@ -134,6 +134,7 @@ class SyncController extends Notifier<SyncState> {
                 'amount_cents': r.amountCents,
                 'category_id': r.categoryId,
                 'payment_type': r.paymentType,
+                'payment_method': r.paymentMethod,
                 'day_of_month': r.dayOfMonth,
                 'counts_toward_cap': r.countsTowardCap ? 1 : 0,
                 'active': r.active ? 1 : 0,
@@ -166,6 +167,7 @@ class SyncController extends Notifier<SyncState> {
         'direction': t.direction,
         'category_id': t.categoryId,
         'payment_type': t.paymentType,
+        'payment_method': t.paymentMethod,
         'counts_toward_cap': t.countsTowardCap ? 1 : 0,
         'note': t.note,
         'source': t.source,
@@ -182,6 +184,11 @@ class SyncController extends Notifier<SyncState> {
     final api = ref.read(apiProvider);
 
     await refreshCategories(api, db);
+    try {
+      await refreshPaymentMethods(api, db);
+    } on ApiException catch (e) {
+      if (e.status != 404) rethrow; // an older server without payment methods: the five types are used
+    }
     final settings = await api.settings();
     for (final e in settings.entries) {
       await db.setKv('setting.${e.key}', '${e.value}');
@@ -212,6 +219,7 @@ class SyncController extends Notifier<SyncState> {
           direction: Value(m['direction'] as String),
           categoryId: Value(m['category_id'] as int),
           paymentType: Value(m['payment_type'] as String),
+          paymentMethod: Value(m['payment_method'] as String?),
           countsTowardCap: Value(capFlag == true || capFlag == 1),
           note: Value(m['note'] as String?),
           source: Value(m['source'] as String),
@@ -259,6 +267,7 @@ class SyncController extends Notifier<SyncState> {
         amountCents: Value(r['amount_cents'] as int),
         categoryId: Value(r['category_id'] as int),
         paymentType: Value(r['payment_type'] as String),
+        paymentMethod: Value(r['payment_method'] as String?),
         dayOfMonth: Value(r['day_of_month'] as int),
         countsTowardCap: Value(r['counts_toward_cap'] == true || r['counts_toward_cap'] == 1),
         active: Value(r['active'] == true || r['active'] == 1),
@@ -305,6 +314,26 @@ Future<void> refreshCategories(ApiClient api, AppDatabase db) async {
       ),
   ]);
 }
+
+/// Fetches your payment methods from the server and replaces the local copy.
+Future<void> refreshPaymentMethods(ApiClient api, AppDatabase db) async {
+  final rows = await api.paymentMethods();
+  await db.replacePaymentMethods([
+    for (final r in rows)
+      PaymentMethodsCompanion.insert(id: Value((r as Map)['id'] as int), name: r['name'] as String, type: r['type'] as String, sortOrder: Value((r['sort_order'] ?? 0) as int)),
+  ]);
+}
+
+/// Your payment methods, or the five built-in types until the server has sent its list.
+final paymentMethodsProvider = StreamProvider<List<PayMethod>>((ref) => ref.watch(dbProvider).watchPaymentMethods().map((l) => l.isEmpty ? builtInMethods : l));
+
+const builtInMethods = [
+  PayMethod(id: -1, name: 'E-wallet', type: 'ewallet', sortOrder: 1),
+  PayMethod(id: -2, name: 'Debit', type: 'debit', sortOrder: 2),
+  PayMethod(id: -3, name: 'Credit card', type: 'credit_card', sortOrder: 3),
+  PayMethod(id: -4, name: 'Cash', type: 'cash', sortOrder: 4),
+  PayMethod(id: -5, name: 'SPayLater', type: 'spaylater', sortOrder: 5),
+];
 
 /// Keeps the cap rule (core/cap_rule.dart) in step with the categories: which ones stay out of the weekly cap.
 final capRuleProvider = Provider<void>((ref) {

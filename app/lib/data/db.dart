@@ -16,6 +16,17 @@ class Categories extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Your own payment methods ("AmBank Visa", "TNG"). The type keeps the rules working; entries also keep the name.
+@DataClassName('PayMethod')
+class PaymentMethods extends Table {
+  IntColumn get id => integer()();
+  TextColumn get name => text()();
+  TextColumn get type => text()(); // cash | debit | ewallet | credit_card | spaylater
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('Txn')
 class Txns extends Table {
   TextColumn get id => text()();
@@ -27,8 +38,9 @@ class Txns extends Table {
   TextColumn get direction => text().withDefault(const Constant('spend'))();
   IntColumn get categoryId => integer()();
   TextColumn get paymentType => text()();
+  TextColumn get paymentMethod => text().nullable()(); // the method's name when saved; null on older entries
   BoolColumn get countsTowardCap => boolean().withDefault(const Constant(true))();
-  TextColumn get note => text().nullable()();
+  TextColumn get note => text().nullable()(); // shown as Description
   TextColumn get source => text().withDefault(const Constant('manual'))();
   TextColumn get reference => text().nullable()();
   RealColumn get confidence => real().nullable()();
@@ -86,6 +98,7 @@ class RecurringItems extends Table {
   IntColumn get amountCents => integer()();
   IntColumn get categoryId => integer()();
   TextColumn get paymentType => text().withDefault(const Constant('debit'))();
+  TextColumn get paymentMethod => text().nullable()();
   IntColumn get dayOfMonth => integer().withDefault(const Constant(1))(); // 1 to 28
   BoolColumn get countsTowardCap => boolean().withDefault(const Constant(false))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
@@ -94,13 +107,13 @@ class RecurringItems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Categories, Txns, TxnItems, PendingOps, Kv, Bills, RecurringItems])
+@DriftDatabase(tables: [Categories, PaymentMethods, Txns, TxnItems, PendingOps, Kv, Bills, RecurringItems])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'cukup'));
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -111,6 +124,11 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.addColumn(categories, categories.capDefault);
             await customStatement("UPDATE categories SET cap_default = 0 WHERE name = 'Bills'");
+          }
+          if (from < 5) {
+            await m.createTable(paymentMethods);
+            await m.addColumn(txns, txns.paymentMethod);
+            await m.addColumn(recurringItems, recurringItems.paymentMethod);
           }
         },
       );
@@ -184,6 +202,15 @@ class AppDatabase extends _$AppDatabase {
     if (limit != null) q.limit(limit);
     return q.watch();
   }
+
+  Stream<List<PayMethod>> watchPaymentMethods() => (select(paymentMethods)..orderBy([(p) => OrderingTerm.asc(p.sortOrder), (p) => OrderingTerm.asc(p.id)])).watch();
+
+  Future<void> replacePaymentMethods(List<PaymentMethodsCompanion> rows) => transaction(() async {
+        await delete(paymentMethods).go();
+        for (final r in rows) {
+          await into(paymentMethods).insert(r);
+        }
+      });
 
   Stream<List<Cat>> watchCategories() => (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)])).watch();
 
