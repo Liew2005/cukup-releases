@@ -57,7 +57,7 @@
 
 **Ledger.** Each friend has a balance, a list of open debts, and recorded payments (applied to the oldest debt first). A friend's WhatsApp number can be saved, picked from the phone contacts or typed.
 
-**Open a bill from a friend.** On a friend's page, tap any bill to open its split screen with who had what filled in, change it, and save: every friend's share is redone. Bills split on Quick add before v12 reopen as an even split rebuilt from what each friend owes. "Remind" is the same size as "Got paid".
+**Open a bill from a friend.** On a friend's page, tap any bill to open its split screen with who had what filled in, change it, and save: every friend's share is redone. Bills split on Quick add before 2.0.0 reopen as an even split rebuilt from what each friend owes. "Remind" is the same size as "Got paid".
 
 **Bound to the receipt.** Editing a saved receipt restores who had what and recalculates the debts when you save. Deleting a transaction removes its debts, and Undo restores both.
 

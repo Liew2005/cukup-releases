@@ -1,6 +1,6 @@
 # Roadmap
 
-## Done in v11 and v12
+## Done in 2.0.0
 
 - **Payment methods and descriptions.** Your own named methods, a Description field on every form, and categories and methods editable from any entry form.
 - **Open a friend's bill** to re-split it, with matching Got paid and Remind buttons.

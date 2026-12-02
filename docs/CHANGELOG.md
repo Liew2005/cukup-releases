@@ -1,0 +1,53 @@
+# Changelog
+
+Installed apps update themselves from the release feed. Each release lists the build number Android sees.
+
+## 2.0.0 (build 11), 2 December 2026
+
+The first major version. It brings together the work planned as v11 and v12.
+
+**Entries**
+- Every form (Quick add, Add entry, Check and save, Confirm sheet, income) has a **Description** field, shown under the shop in Activity and in the entry's details.
+- **Your own payment methods**, such as "AmBank Visa" or "TNG", each with a type that keeps the rules (SPayLater stays out of the weekly cap). They are managed in Settings > Payment methods, can be added or edited from any form, and appear in Activity filters, Insights and the CSV export.
+- **Categories on the spot:** add, rename or delete a category from any form.
+- **Quick add** has a "Split with friends" switch instead of always showing the split controls.
+
+**Where you paid** (off until you turn it on)
+- Settings > "Save where I paid" notes where you were with each new spending entry.
+- Payments detected while Cukup is closed get the spot where the notification arrived. This needs location set to "Allow all the time".
+- Entry details show the place under "Where you were", with Open in Maps.
+
+**Receipt photos**
+- A scanned receipt or shared screenshot is kept with its entry, shrunk to about 900 px. It is stored on the phone and on your server.
+- Entry details show the photo, open it full screen with pinch-to-zoom, and can remove it.
+
+**Friends**
+- Tap a bill on a friend's page to open its split and change who had what.
+- Remind and Got paid are the same size.
+
+**Server**
+- Migrations `0006_payment_methods.sql` and `0007_location_photos.sql`.
+- New routes: `/payment-methods`, and `/transactions/:id/receipt`.
+
+**Upgrade notes**
+- The phone database moves from schema 4 to 6 on first launch. Existing entries are kept.
+- Bills split on Quick add before 2.0.0 reopen as an even split. A treat on one of them will not show as a treat.
+
+## 1.0.0 (build 10), 18 November 2026
+
+- Quick add is a clean form again, with the keypad and Save pinned to the bottom.
+- Saving from a payment banner creates the entry straight away, even with the app closed.
+- Activity search and filters, with a total for what is shown.
+- Month in review, with a reminder on the 1st.
+- The savings goal, shop categories, remembered cards and reminder switches sync to your server.
+
+## 1.0.0 (build 9), 14 November 2026
+
+- Payment banners ask you to confirm before anything is saved.
+- Google Wallet taps and AmBank are detected.
+- Custom categories.
+
+## 1.0.0 (build 8), 13 November 2026
+
+- Friends and bill splitting.
+- Payment detection from wallet and bank notifications.

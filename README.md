@@ -11,7 +11,8 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Tests](https://img.shields.io/badge/tests-134%20Flutter%20%2B%209%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Version](https://img.shields.io/badge/version-2.0.0-1f6f4a)
+![Tests](https://img.shields.io/badge/tests-142%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -24,7 +25,7 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 
 ## Download
 
-Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
+Current version: **2.0.0** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
 
 The public build talks to the author's own private backend, so to use it for yourself, deploy your own Worker and build the app (see [Getting started](#getting-started)).
 
@@ -173,6 +174,8 @@ cd worker && npm run typecheck && node scripts/receipt.test.mjs
 | [API reference](docs/API.md) | Worker endpoints |
 | [Setup](docs/SETUP.md) | Deploy the backend, build the app, ship updates |
 | [Security](docs/SECURITY.md) | Threat model and protections |
+| [Changelog](docs/CHANGELOG.md) | What each release changed |
+| [Roadmap](docs/ROADMAP.md) | What is planned next |
 
 ## Notes on this repository
 

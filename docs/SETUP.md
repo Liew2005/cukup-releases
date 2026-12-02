@@ -89,7 +89,7 @@ Open Settings > Detect payments and allow notification access. Because the app i
 .\scripts\release.ps1 -Repo your-name/your-releases-repo -Notes "What changed"
 ```
 
-The script bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
+Apply any new migrations first (`npx wrangler d1 migrations apply cukup --remote`) and deploy the Worker, because a new app version may rely on them. The script bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
 
 ## Publishing the source
 
