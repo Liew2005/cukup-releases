@@ -3,7 +3,7 @@
 # Cukup
 
 **A free, private spending companion for Malaysia.**
-Scan a receipt, split the bill with friends, and stay under a weekly cap, all without a subscription.
+Scan a receipt, catch every e-wallet and card payment, split the bill with friends, and stay under a weekly cap. No subscription, no bank login.
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.13-0175C2?logo=dart&logoColor=white)
@@ -14,12 +14,11 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 ![Version](https://img.shields.io/badge/version-2.0.2-1f6f4a)
 ![Tests](https://img.shields.io/badge/tests-145%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
-[Download](#download) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
+[Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
 </div>
 
-<p align="center"><img src="docs/screenshots/screens.png" alt="Cukup screens: this week, scan, check and save, quick add, screenshot import" width="100%"></p>
-<p align="center"><sub>Screens from the Cukup design prototype (sample data): this week, scan, check and save, quick add, screenshot import.</sub></p>
+<p align="center"><img src="docs/screenshots/hero.png" alt="Cukup 2.0: Home with the weekly cap, a detected payment banner, a bill split by item, and entry details with the receipt photo" width="100%"></p>
 
 ---
 
@@ -35,28 +34,63 @@ The public build talks to the author's own private backend, so to use it for you
 
 It is a personal project I designed, built, and use every day. It covers the full path from idea to product: requirements and planning, a Flutter Android client, a serverless backend, an OCR and AI receipt pipeline, over-the-air updates, and a test suite. It runs on free tiers, so the running cost is RM 0.
 
+## What's new in 2.0
+
+- **Catches payments for you.** TNG, ShopeePay, Grab, Google Wallet taps and 7 Malaysian banks: a banner drops down with the amount, shop and category. Nothing is saved until you tap Save.
+- **Your own payment methods.** "AmBank Visa", "TNG", "Cash", each with the right rules, editable from any form.
+- **Where you paid.** Optional: each entry notes where you were, with Open in Maps.
+- **Receipt photos kept.** Zoom into the original receipt from the entry.
+- **Re-split any bill.** Tap a bill on a friend's page and change who had what.
+
+Full history in the [changelog](docs/CHANGELOG.md).
+
+## Screenshots
+
+<table>
+<tr><td align="center" width="25%"><img src="docs/screenshots/01-home.png" alt="Left this week, at a glance" width="200"><br><sub>Left this week, at a glance</sub></td><td align="center" width="25%"><img src="docs/screenshots/02-payment-banner.png" alt="Paid with TNG? Save it in one tap" width="200"><br><sub>Paid with TNG? Save it in one tap</sub></td><td align="center" width="25%"><img src="docs/screenshots/03-confirm.png" alt="Check before it counts" width="200"><br><sub>Check before it counts</sub></td><td align="center" width="25%"><img src="docs/screenshots/04-quick-add.png" alt="Logged in seconds" width="200"><br><sub>Logged in seconds</sub></td></tr>
+<tr><td align="center" width="25%"><img src="docs/screenshots/05-split.png" alt="Split by item, to the sen" width="200"><br><sub>Split by item, to the sen</sub></td><td align="center" width="25%"><img src="docs/screenshots/06-friend.png" alt="Who owes you, and for what" width="200"><br><sub>Who owes you, and for what</sub></td><td align="center" width="25%"><img src="docs/screenshots/07-details.png" alt="Where you paid, and the receipt" width="200"><br><sub>Where you paid, and the receipt</sub></td><td align="center" width="25%"><img src="docs/screenshots/08-month-review.png" alt="Your month, summed up" width="200"><br><sub>Your month, summed up</sub></td></tr>
+</table>
+
+<p align="center"><sub>Screens from the Cukup 2.0 design (sample data). Names, shops and amounts are made up.</sub></p>
+
 ## Features
 
-| | |
+### Capture
+
+| Feature | What it does |
 |---|---|
-| **Receipt scanning** | Photograph a receipt. Text is read on the phone (Google ML Kit), then structured by Gemini through the backend. If the server is unreachable, an offline rule-based parser reads English, Malay and Chinese receipts. Only printed tax and service charge are used; nothing is guessed. |
-| **Quantity-aware review** | Each line keeps quantity and unit price (3 x RM 5.00, not three duplicate rows). Everything is editable, and a warning appears when items plus charges do not match the receipt total. |
-| **Weekly cap** | Set a weekly limit. Overspending carries into the next weeks at a capped rate, and the carry is recomputed from the data, so editing an old entry corrects every later week. |
-| **Split bills with friends** | Tap names per item, split evenly, or treat someone. Tax, service charge and rounding are shared in proportion to what each person had, accurate to the sen. Only your share counts toward your spending. |
-| **Friends ledger** | Per-friend balances, payments, and debts that stay bound to their receipt: edit the receipt and the debts update, delete it and they go away (with Undo). |
-| **Collect payment** | One-tap reminder message with your pay link and QR, sent through WhatsApp, with contacts picked from the phone. |
-| **Payment detection** | Reads payment notifications from e-wallets, Google Wallet taps and bank apps on the device. A banner drops from the top with the amount, shop, guessed category and payment type, and Save / Delete. Nothing is recorded until Save, and the same purchase reported by two apps is merged into one. |
-| **Screenshot import** | Share a Touch 'n Go or bank payment screenshot to Cukup. Amount, payee, reference and date are read on the phone. |
-| **Quick add** | Where, a description, category and payment method, then the amount on a keypad that never leaves the screen. Splitting with friends sits behind a switch. Categories and payment methods are learned per shop. |
-| **Custom categories and payment methods** | Add, rename and delete categories and your own payment methods ("AmBank Visa", "TNG") right from any entry form. Each category has a "counts toward weekly cap" setting; each method has a type, so the rules (SPayLater outside the cap) still apply. Insights shows spending per method. |
-| **Bills and recurring** | SPayLater and other bills, plus rent, salary and subscriptions that post themselves each month, including months missed while the app was closed. |
-| **Savings sweep** | Money left under last week's cap can be moved toward a savings goal in one tap. |
-| **Insights** | Period totals, a category donut, an 8-week trend and a weekly pace chart. A "Month in review" sums up each month: spent versus the month before, money in and kept, where it went, the biggest purchase and weeks finished under the cap. |
-| **Search and filters** | Activity can be searched by shop, note or category and narrowed by period, payment type, direction and "outside the weekly cap", with a running total for whatever is shown. |
-| **Native touches** | Home-screen widget, Quick Settings tile and launcher shortcut for Quick add, local notifications (bills, daily, weekly, cap alerts), biometric app lock, CSV export. |
-| **Where you paid** | Optional. Each new spending entry, including payments detected while the app is closed, notes where the phone was. Details show the place name and an Open in Maps button. |
-| **Receipt photos** | The scanned photo is kept, shrunk to about 150 KB, on the phone and your server, and shown full screen with pinch-to-zoom in the entry's details. |
-| **OTA updates** | The app checks a public release feed and installs new APKs itself. |
+| **Payment detection** | Reads payment notifications from TNG, ShopeePay, Grab, Google Wallet and AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB. A banner offers Save or Delete; nothing is logged until you tap Save. Unanswered ones wait on Home, with Show all for the full list. |
+| **Receipt scanning** | Text is read on the phone (ML Kit), then structured by Gemini through the backend, with an offline parser as backup. Quantity-aware review, and the photo is kept with the entry. |
+| **Quick add** | Where, description, category and payment method, with the keypad and Save always on screen. |
+| **Screenshot import** | Share a TNG or bank payment screenshot to Cukup; amount, payee, reference and date are filled in. |
+| **Where you paid** | Optional. Each entry notes where you were, including detected payments, with Open in Maps. |
+
+### Plan
+
+| Feature | What it does |
+|---|---|
+| **Weekly cap** | A weekly limit with carry-over that is always recomputed from your entries. |
+| **Categories and payment methods** | Your own, editable from any form; each category decides whether it counts toward the cap. |
+| **Bills and recurring** | SPayLater and other bills, plus rent, salary and subscriptions that post themselves. |
+| **Insights and Month in review** | Totals, category donut, 8-week trend, and a monthly summary with a reminder on the 1st. |
+| **Search and filters** | Activity filtered by period, payment type, direction and outside-the-cap, with a running total. |
+| **Savings sweep** | Money left under last week's cap moves toward a goal in one tap. |
+
+### Friends
+
+| Feature | What it does |
+|---|---|
+| **Split bills** | Tap names per item, split evenly, or treat someone. Tax, service and rounding are shared to the sen. |
+| **Friends ledger** | Balances and debts tied to their receipt: edit the receipt and the debts follow. Tap any bill to re-split it. |
+| **Collect payment** | One-tap WhatsApp reminder with your pay link and QR. |
+
+### Privacy and the phone
+
+| Feature | What it does |
+|---|---|
+| **Private by design** | Your own server, no bank login, allowlisted apps only, long numbers masked, location read once per entry and never tracked. |
+| **Native touches** | Home-screen widget, Quick Settings tile, launcher shortcut, reminders, fingerprint lock, CSV export. |
+| **Updates itself** | Checks a public release feed and installs new versions. |
 
 More detail: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -69,13 +103,17 @@ flowchart LR
         DB[("Drift / SQLite<br/>offline-first")]
         OCR["ML Kit OCR"]
         RULES["Offline receipt parser"]
+        NL["Notification listener<br/>(Kotlin)"]
+        LOC["Location + place name"]
         UI --> DB
         UI --> OCR --> RULES
+        NL --> UI
+        LOC --> DB
     end
 
     subgraph Edge["Cloudflare (free tier)"]
         W["Worker (Hono, TypeScript)"]
-        D1[("D1 database")]
+        D1[("D1 database<br/>entries + receipt photos")]
         W --> D1
     end
 
@@ -94,7 +132,7 @@ The phone is the source of truth for the person using it and works fully offline
 
 | Layer | Choices |
 |---|---|
-| Client | Flutter, Dart, Riverpod 3, go_router, Drift (SQLite), Dio, ML Kit text recognition, local_auth, flutter_local_notifications, home_widget |
+| Client | Flutter, Dart, Riverpod 3, go_router, Drift (SQLite), Dio, ML Kit text recognition, local_auth, flutter_local_notifications, home_widget, geolocator, geocoding, flutter_image_compress |
 | Backend | Cloudflare Workers, Hono, D1 (SQLite), TypeScript |
 | AI | Gemini structured output (JSON schema) with a deterministic reconciliation step |
 | Security | PBKDF2 password hashing, JWT sessions, optional TOTP two-factor, login rate limiting, secrets kept out of source |
@@ -106,6 +144,7 @@ The phone is the source of truth for the person using it and works fully offline
 - **Don't trust the model.** Gemini output is passed through a reconciliation step (`worker/src/receipt.ts`) that enforces quantity x unit price, copies only printed tax lines, and flags totals that do not match, instead of silently "fixing" them.
 - **Offline first, sync that cannot double-post.** Entries have client-made UUIDs and soft deletes, so syncing twice never duplicates. Recurring entries use fixed ids per item and month. Settings-like data (savings goal, shop rules, remembered cards, reminder switches) syncs as one merged document.
 - **Headless save.** Tapping Save on a payment banner starts the app's own Dart code in the background with no screen, so the entry, the home-screen widget, the cap alert and the server are up to date without opening the app. There is one copy of the save logic, and it is idempotent.
+- **One purchase, one prompt.** A card payment is often reported by both the bank and Google Wallet. The Kotlin rules merge them into one detection and are unit tested.
 - **Derived, not stored.** The weekly carry-over is computed from entries every time, so it can never drift out of date.
 - **Pure, tested core.** Split maths, carry-over, duplicate detection, recurring schedules, the notification and screenshot parsers and the update parser are plain Dart with unit tests and no Flutter dependency.
 - **Private by design.** Payment detection uses an allowlist of apps, masks long numbers before logging, never logs personal messages, and keeps everything on the device.
