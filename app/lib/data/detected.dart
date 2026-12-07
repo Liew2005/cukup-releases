@@ -129,7 +129,14 @@ class DetectedController extends Notifier<List<Detected>> {
     await _db.setKv(_doneKey, jsonEncode(all.length > 600 ? all.sublist(all.length - 600) : all));
   }
 
-  Future<List<Cat>> _spendCats() async => (await ref.read(categoriesProvider.future)).where((c) => c.kind == 'spend').toList();
+  /// Read straight from the database: a provider nobody is watching can be paused and never answer, which left Home empty.
+  Future<List<Cat>> _spendCats() async {
+    try {
+      return (await _db.watchCategories().first.timeout(const Duration(seconds: 5))).where((c) => c.kind == 'spend').toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   /// The category you last used for this shop, else Other.
   Future<Cat?> _categoryFor(String merchant, List<Cat> cats) async {
@@ -143,6 +150,7 @@ class DetectedController extends Notifier<List<Detected>> {
   Future<bool> refresh({bool sync = true}) async {
     if (_busy) return false;
     _busy = true;
+    Inbox? inbox;
     try {
       try {
         _cards = {for (final e in (jsonDecode(await _db.getKv(_cardsKey) ?? '{}') as Map).entries) '${e.key}': '${e.value}'};
@@ -150,11 +158,12 @@ class DetectedController extends Notifier<List<Detected>> {
         _cards = const {};
       }
       try {
-        _methods = await ref.read(paymentMethodsProvider.future);
+        final m = await _db.watchPaymentMethods().first.timeout(const Duration(seconds: 5));
+        _methods = m.isEmpty ? builtInMethods : m;
       } catch (_) {
         _methods = builtInMethods;
       }
-      final inbox = readInbox(await _readFile(), await _done());
+      inbox = readInbox(await _readFile(), await _done());
       var changed = false;
       for (final d in inbox.toSave) {
         changed = await _store(d, const ConfirmChoice()) || changed;
@@ -176,6 +185,9 @@ class DetectedController extends Notifier<List<Detected>> {
       state = inbox.pending;
       await _exportContext(cats);
       return changed;
+    } catch (_) {
+      if (inbox != null) state = inbox.pending; // whatever went wrong, still show what is waiting
+      return false;
     } finally {
       _busy = false;
     }

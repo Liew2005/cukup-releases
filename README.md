@@ -11,7 +11,7 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.0.1-1f6f4a)
+![Version](https://img.shields.io/badge/version-2.0.2-1f6f4a)
 ![Tests](https://img.shields.io/badge/tests-145%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
@@ -25,7 +25,7 @@ Scan a receipt, split the bill with friends, and stay under a weekly cap, all wi
 
 ## Download
 
-Current version: **2.0.1** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
+Current version: **2.0.2** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
 
 The public build talks to the author's own private backend, so to use it for yourself, deploy your own Worker and build the app (see [Getting started](#getting-started)).
 
