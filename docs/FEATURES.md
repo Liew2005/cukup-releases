@@ -59,6 +59,8 @@
 
 **Open a bill from a friend.** On a friend's page, tap any bill to open its split screen with who had what filled in, change it, and save: every friend's share is redone. Bills split on Quick add before 2.0.0 reopen as an even split rebuilt from what each friend owes. "Remind" is the same size as "Got paid".
 
+**Add a bill by hand.** On a friend's page, Add bill records money they owe that was not split in Cukup, such as parking you paid or cash they borrowed: what for, amount, date, and an optional note that goes into the reminder. Tap it later to change or delete it. It only changes what they owe you, not your spending.
+
 **Bound to the receipt.** Editing a saved receipt restores who had what and recalculates the debts when you save. Deleting a transaction removes its debts, and Undo restores both.
 
 **Collect.** One tap builds a reminder message with the amount, the bills it covers and your pay link, shares your payment QR, and opens the friend's WhatsApp chat. If a friend pays you and you import their payment screenshot, "A friend paid me" records it against them.

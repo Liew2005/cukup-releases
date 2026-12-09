@@ -148,6 +148,12 @@ class LedgerController extends Notifier<Ledger> {
 
   Future<void> deleteDebt(String id) async => _commit(_copy()..debts.removeWhere((d) => d.id == id));
 
+  /// A bill added by hand on a friend's page was changed.
+  Future<void> updateDebt(Debt d) async {
+    final l = _copy();
+    if (l.replaceDebt(d)) await _commit(l);
+  }
+
   Future<void> addPayment(String friendId, int cents, {String? date, String? note}) async {
     if (cents <= 0) return;
     await _commit(_copy()..payments.add(Payment(id: _uuid.v4(), friendId: friendId, date: date ?? todayKL(), cents: cents, note: note)));

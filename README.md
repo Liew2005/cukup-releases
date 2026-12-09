@@ -11,8 +11,8 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.0.2-1f6f4a)
-![Tests](https://img.shields.io/badge/tests-145%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Version](https://img.shields.io/badge/version-2.0.3-1f6f4a)
+![Tests](https://img.shields.io/badge/tests-147%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -24,7 +24,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 
 ## Download
 
-Current version: **2.0.2** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
+Current version: **2.0.3** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
 
 The public build talks to the author's own private backend, so to use it for yourself, deploy your own Worker and build the app (see [Getting started](#getting-started)).
 
@@ -81,7 +81,7 @@ Full history in the [changelog](docs/CHANGELOG.md).
 | Feature | What it does |
 |---|---|
 | **Split bills** | Tap names per item, split evenly, or treat someone. Tax, service and rounding are shared to the sen. |
-| **Friends ledger** | Balances and debts tied to their receipt: edit the receipt and the debts follow. Tap any bill to re-split it. |
+| **Friends ledger** | Balances and debts tied to their receipt: edit the receipt and the debts follow. Tap any bill to re-split it, or add a bill by hand for money that was never split. |
 | **Collect payment** | One-tap WhatsApp reminder with your pay link and QR. |
 
 ### Privacy and the phone

@@ -2,6 +2,10 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.0.3 (build 14), 9 December 2026
+
+- Friends: **Add bill** on a friend's page records money they owe that never went through a split (parking you paid, a top-up, cash they borrowed): what for, amount, date and an optional note for the reminder. Tap such a bill to change or delete it. Your own spending does not change.
+
 ## 2.0.2 (build 13), 7 December 2026
 
 - Fix: detected payments that were not saved stopped showing on Home in 2.0.0. The card read the payment-method list through a provider that nothing else was watching at app start, and that read could wait forever, so the card never filled. It now reads straight from the phone's database, and shows what is waiting even if another step fails.

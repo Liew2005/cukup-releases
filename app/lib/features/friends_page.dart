@@ -14,6 +14,7 @@ import '../core/time.dart';
 import '../data/ledger.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
+import 'friend_bill_sheet.dart';
 import 'friend_picker.dart';
 
 /// Home card: how much friends owe you, or a nudge to start. Opens the friends list.
@@ -127,13 +128,14 @@ class FriendDetailPage extends ConsumerWidget {
   }
 
   /// Opens the bill's split screen so who had what can be changed. Saving there redoes what everyone owes.
-  Future<void> _openBill(BuildContext context, WidgetRef ref, Debt d) async {
+  Future<void> _openBill(BuildContext context, WidgetRef ref, Friend f, Debt d) async {
+    if (d.txnId == null) return showFriendBillSheet(context, ref, f, existing: d); // added by hand: edit it here
     final messenger = ScaffoldMessenger.of(context);
     final id = d.txnId;
     final t = id == null ? null : await ref.read(dbProvider).getTxn(id);
     if (!context.mounted) return;
     if (id == null || t == null || t.deletedAt != null) {
-      messenger.showSnackBar(const SnackBar(content: Text('This bill has no entry of yours to open. Swipe it away and add it again to change it.')));
+      messenger.showSnackBar(const SnackBar(content: Text('The entry behind this bill was deleted. Swipe the bill away to remove it.')));
       return;
     }
     context.push('/review/$id');
@@ -229,7 +231,16 @@ class FriendDetailPage extends ConsumerWidget {
               Expanded(child: OutlinedButton(onPressed: balance > 0 ? () => _remind(context, ref, f, l) : null, style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Text('Remind'))),
             ]),
             const SizedBox(height: 24),
-            if (open.isNotEmpty) const Text('Bills', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            Row(children: [
+              const Expanded(child: Text('Bills', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+              TextButton.icon(
+                onPressed: () => showFriendBillSheet(context, ref, f),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add bill', style: TextStyle(fontWeight: FontWeight.w800)),
+                style: TextButton.styleFrom(foregroundColor: Brand.forest, minimumSize: const Size(48, 44)),
+              ),
+            ]),
+            if (open.isEmpty) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('No bills yet. Split a receipt with them, or add one here.', style: TextStyle(fontSize: 13, color: Brand.muted))),
             for (final o in open)
               Dismissible(
                 key: ValueKey(o.debt.id),
@@ -250,7 +261,7 @@ class FriendDetailPage extends ConsumerWidget {
                 onDismissed: (_) => notifier.deleteDebt(o.debt.id),
                 background: Container(color: Brand.danger.withValues(alpha: 0.15), alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20), child: const Icon(Icons.delete_outline, color: Brand.danger)),
                 child: InkWell(
-                  onTap: () => _openBill(context, ref, o.debt),
+                  onTap: () => _openBill(context, ref, f, o.debt),
                   child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
@@ -266,7 +277,7 @@ class FriendDetailPage extends ConsumerWidget {
                       Text(o.settled ? 'paid' : rm(o.leftCents), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: o.settled ? Brand.muted : Brand.forest)),
                       if (!o.settled && o.leftCents != o.debt.cents) Text('of ${rm(o.debt.cents)}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
                     ]),
-                    if (o.debt.txnId != null) const Padding(padding: EdgeInsets.only(left: 4, top: 1), child: Icon(Icons.chevron_right, color: Brand.muted, size: 20)),
+                    const Padding(padding: EdgeInsets.only(left: 4, top: 1), child: Icon(Icons.chevron_right, color: Brand.muted, size: 20)),
                   ]),
                   ),
                 ),

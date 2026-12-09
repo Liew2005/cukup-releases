@@ -104,6 +104,14 @@ class Ledger {
         return b > 0 ? s + b : s;
       });
 
+  /// Swaps in a changed bill (same id). Returns false when there is no such bill.
+  bool replaceDebt(Debt d) {
+    final i = debts.indexWhere((x) => x.id == d.id);
+    if (i < 0) return false;
+    debts[i] = d;
+    return true;
+  }
+
   /// Each bill with what is left of it. Payments go to the oldest bill first.
   List<OpenDebt> openDebts(String friendId) {
     final list = debts.where((d) => d.friendId == friendId).toList()..sort((a, b) => a.date.compareTo(b.date));
