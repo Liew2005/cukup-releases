@@ -31,6 +31,20 @@ class MainActivity : FlutterFragmentActivity() {
             } else if (call.method == "takeConfirm") {
                 result.success(pendingConfirm)
                 pendingConfirm = null
+            } else if (call.method == "canOverlay") {
+                result.success(PaymentForce.canOverlay(this))
+            } else if (call.method == "overlaySettings") {
+                result.success(open(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))))
+            } else if (call.method == "later") {
+                PaymentForce.later(this, call.arguments as String)
+                moveTaskToBack(true)
+                result.success(true)
+            } else if (call.method == "leave") {
+                moveTaskToBack(true) // back to the app that was open before the Confirm screen
+                result.success(true)
+            } else if (call.method == "evening") {
+                PaymentForce.scheduleEvening(this)
+                result.success(true)
             } else if (call.method == "detectCancel") {
                 PaymentInbox.markAnswered(this, call.arguments as String)
                 PaymentPrompt.cancel(this, call.arguments as String)
@@ -46,8 +60,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun takeConfirmExtra(i: Intent?): String? {
         val id = i?.getStringExtra(PaymentPrompt.EXTRA_CONFIRM) ?: return null
+        val forced = i.getBooleanExtra(PaymentForce.EXTRA_FORCED, false)
         i.removeExtra(PaymentPrompt.EXTRA_CONFIRM) // so a rotation or restart does not open it twice
-        return id
+        i.removeExtra(PaymentForce.EXTRA_FORCED)
+        return if (forced) "!$id" else id // "!" tells Flutter it opened on its own, so it must be answered
     }
 
     private fun open(i: Intent): Boolean = try {

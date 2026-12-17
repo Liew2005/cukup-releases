@@ -60,7 +60,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           opaque: false,
           barrierColor: Colors.black54,
           transitionDuration: const Duration(milliseconds: 220),
-          child: ConfirmPage(id: state.pathParameters['id']!),
+          child: ConfirmPage(id: state.pathParameters['id']!, forced: state.uri.queryParameters['forced'] == '1'),
           transitionsBuilder: (_, a, _, child) => SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
         ),
       ),
@@ -70,7 +70,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/friends/:id', builder: (_, state) => FriendDetailPage(id: state.pathParameters['id']!)),
       GoRoute(path: '/edit/:id', builder: (_, state) => AddPage(editId: state.pathParameters['id']!)),
-      GoRoute(path: '/review', builder: (_, state) => ReviewPage(parsed: state.extra as ParsedReceipt?)),
+      GoRoute(path: '/review', builder: (_, state) => ReviewPage(parsed: state.extra as ParsedReceipt?, detectionId: state.uri.queryParameters['det'])),
+      GoRoute(path: '/split/:id', builder: (_, state) => ScanPage(detectionId: state.pathParameters['id']!)),
       GoRoute(path: '/review/:id', builder: (_, state) => ReviewPage(editId: state.pathParameters['id']!)),
       GoRoute(path: '/txn/:id', builder: (_, state) => TxnDetailPage(id: state.pathParameters['id']!)),
       StatefulShellRoute.indexedStack(

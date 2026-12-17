@@ -98,4 +98,20 @@ class PaymentDetectTest {
         assertNull(PaymentDetect.sourceFor("com.whatsapp", "WhatsApp"))
         assertNull(PaymentDetect.sourceFor("com.everything.app", "Everything")) // "ryt" inside another word must not match
     }
+
+    @Test
+    fun countsTodaysUnansweredPayments() {
+        val lines = listOf(
+            """{"k":"pay","id":"a","t":1000,"cents":500}""",
+            """{"k":"pay","id":"b","t":2000,"cents":600}""",
+            """{"k":"act","id":"b","a":"save","t":2100}""",
+            """{"k":"pay","id":"c","t":3000,"cents":700}""",
+            """{"k":"pay","id":"old","t":10,"cents":100}""",
+            """{"k":"skip","t":2500,"app":"x"}""",
+            "half a line",
+        )
+        assertEquals(2, PaymentDetect.unansweredBetween(lines, emptySet(), 1000, 5000))
+        assertEquals(1, PaymentDetect.unansweredBetween(lines, setOf("c"), 1000, 5000))
+        assertEquals(0, PaymentDetect.unansweredBetween(lines, setOf("a", "c"), 1000, 5000))
+    }
 }

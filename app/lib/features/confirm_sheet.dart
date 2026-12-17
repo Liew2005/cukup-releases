@@ -145,8 +145,12 @@ class _DetectedRow extends ConsumerWidget {
 /// The sheet that opens when you tap a detected payment (on the banner or the Home card):
 /// amount, shop, category, how it was paid and whether it counts toward the week. Save or Delete.
 class ConfirmPage extends ConsumerStatefulWidget {
-  const ConfirmPage({super.key, required this.id});
+  const ConfirmPage({super.key, required this.id, this.forced = false});
   final String id;
+
+  /// Opened by itself right after the payment ("Ask right after I pay"): full screen, and only Save, Split bill,
+  /// Delete or Later close it.
+  final bool forced;
   @override
   ConsumerState<ConfirmPage> createState() => _ConfirmPageState();
 }
@@ -226,13 +230,27 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
           d,
           ConfirmChoice(merchant: shop, cents: cents, categoryId: _catTouched || shop != d.merchant ? catId : null, paymentType: _pay, paymentMethod: _method, note: _note.text.trim(), countsTowardCap: _capOverride ?? capDefault(catName)),
         );
-    if (mounted) context.pop();
+    _close();
   }
 
   Future<void> _delete() async {
     await ref.read(detectedProvider.notifier).dismiss(_d!);
+    _close();
+  }
+
+  /// Done: back to where you were. Opened by itself, that is the app you were using before the payment.
+  void _close() {
+    if (mounted) context.pop();
+    if (widget.forced) leaveToPreviousApp();
+  }
+
+  Future<void> _later() async {
+    await askAgainLater(widget.id);
     if (mounted) context.pop();
   }
+
+  /// Split bill: the camera for the receipt, then Check and save with this payment filled in.
+  void _split() => context.pushReplacement('/split/${widget.id}');
 
   @override
   Widget build(BuildContext context) {
@@ -250,13 +268,13 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
         const SizedBox(height: 6),
         const Text('This payment was saved or deleted earlier.', style: TextStyle(color: Brand.muted)),
         const SizedBox(height: 16),
-        FilledButton(onPressed: () => context.pop(), child: const Text('Close')),
+        FilledButton(onPressed: _close, child: const Text('Close')),
       ]);
     } else {
       body = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(child: Text('Save this payment?', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-          IconButton(icon: const Icon(Icons.close), tooltip: 'Decide later', onPressed: () => context.pop()),
+          Expanded(child: Text(widget.forced ? 'You just paid. Save it?' : 'Save this payment?', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+          if (!widget.forced) IconButton(icon: const Icon(Icons.close), tooltip: 'Decide later', onPressed: () => context.pop()),
         ]),
         Text(['Seen in ${d.app}', ...d.alsoSeenBy.map((a) => 'and $a'), shortWhen(d)].join(' · '), style: const TextStyle(fontSize: 12, color: Brand.muted)),
         const SizedBox(height: 14),
@@ -285,12 +303,32 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
         CapSwitch(value: _capOverride ?? capDefault(options[selected]), onChanged: (v) => setState(() => _capOverride = v)),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
         const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _saving ? null : _split,
+          icon: const Icon(Icons.call_split),
+          label: const Text('Split bill: scan the receipt'),
+          style: OutlinedButton.styleFrom(foregroundColor: Brand.forest, side: const BorderSide(color: Brand.forest, width: 1.5), minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+        ),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(child: OutlinedButton(onPressed: _saving ? null : _delete, style: OutlinedButton.styleFrom(foregroundColor: Brand.danger, side: const BorderSide(color: Brand.line), minimumSize: const Size.fromHeight(52)), child: const Text('Delete'))),
           const SizedBox(width: 12),
           Expanded(flex: 2, child: FilledButton(onPressed: _saving ? null : () => _save(cats), child: Text(_saving ? 'Saving...' : 'Save'))),
         ]),
+        if (widget.forced)
+          Center(child: TextButton(onPressed: _saving ? null : _later, style: TextButton.styleFrom(foregroundColor: Brand.muted, minimumSize: const Size(48, 44)), child: const Text('Later (ask again in 10 min)', style: TextStyle(fontWeight: FontWeight.w600)))),
       ]);
+    }
+
+    if (widget.forced) {
+      // Full screen, and Back does nothing: Save, Split bill, Delete or Later.
+      return PopScope(
+        canPop: false,
+        child: Scaffold(
+          backgroundColor: Brand.paper,
+          body: SafeArea(child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(20, 24, 20, 16 + MediaQuery.of(context).viewInsets.bottom), child: body)),
+        ),
+      );
     }
 
     // A card that rises from the bottom over whatever screen was open.

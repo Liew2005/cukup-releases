@@ -35,7 +35,17 @@ final shareImportProvider = Provider<void>((ref) {
   // The banner for a detected payment was tapped: open its Confirm sheet.
   Future<void> confirm() async {
     final id = await takeConfirmId();
-    if (id != null) ref.read(routerProvider).push('/confirm/$id');
+    if (id == null) return;
+    final router = ref.read(routerProvider);
+    if (id == '@list') {
+      router.go('/'); // the 9 pm check: the unanswered payments wait on Home
+      return;
+    }
+    if (id.startsWith('!')) {
+      router.push('/confirm/${id.substring(1)}?forced=1'); // opened by itself right after the payment
+      return;
+    }
+    router.push('/confirm/$id');
   }
 
   _channel.setMethodCallHandler((call) async {

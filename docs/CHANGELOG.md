@@ -2,6 +2,12 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.1.0 (build 15), 17 December 2026
+
+- **Ask right after I pay** (Settings > Detect payments, off until you turn it on): as soon as a payment is detected, a full-screen card opens over whatever app you are in with Save, Split bill, Delete and Later. Back does not close it. Later asks again after 10 minutes; if the phone is locked, it opens when you unlock. Needs "Display over other apps".
+- **Split bill from a payment:** opens the camera for the receipt, then Check and save with the payment's amount, date and payment method filled in. Tick who had what; what you paid is the total that is split, with a note when the receipt says otherwise. Saved as that payment (never twice), with what each friend owes on their page. "No receipt? Split evenly" is there too.
+- **Evening check at 9 pm** (on by default): one reminder if any of today's payments are still unanswered.
+
 ## 2.0.3 (build 14), 9 December 2026
 
 - Friends: **Add bill** on a friend's page records money they owe that never went through a split (parking you paid, a top-up, cash they borrowed): what for, amount, date and an optional note for the reminder. Tap such a bill to change or delete it. Your own spending does not change.

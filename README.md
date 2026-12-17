@@ -11,8 +11,8 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.0.3-1f6f4a)
-![Tests](https://img.shields.io/badge/tests-147%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Version](https://img.shields.io/badge/version-2.1.0-1f6f4a)
+![Tests](https://img.shields.io/badge/tests-150%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -24,7 +24,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 
 ## Download
 
-Current version: **2.0.3** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
+Current version: **2.1.0** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
 
 The public build talks to the author's own private backend, so to use it for yourself, deploy your own Worker and build the app (see [Getting started](#getting-started)).
 
@@ -59,7 +59,8 @@ Full history in the [changelog](docs/CHANGELOG.md).
 
 | Feature | What it does |
 |---|---|
-| **Payment detection** | Reads payment notifications from TNG, ShopeePay, Grab, Google Wallet and AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB. A banner offers Save or Delete; nothing is logged until you tap Save. Unanswered ones wait on Home, with Show all for the full list. |
+| **Payment detection** | Reads payment notifications from TNG, ShopeePay, Grab, Google Wallet and AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB. A banner offers Save or Delete; nothing is logged until you tap Save. Optionally, a full-screen card opens right after you pay (Save, Split bill, Delete, Later), with a 9 pm check for anything left. |
+| **Split a payment from its receipt** | Split bill on a detected payment opens the camera; tick who had what and your share is saved as that payment, with each friend's part on their page. |
 | **Receipt scanning** | Text is read on the phone (ML Kit), then structured by Gemini through the backend, with an offline parser as backup. Quantity-aware review, and the photo is kept with the entry. |
 | **Quick add** | Where, description, category and payment method, with the keypad and Save always on screen. |
 | **Screenshot import** | Share a TNG or bank payment screenshot to Cukup; amount, payee, reference and date are filled in. |

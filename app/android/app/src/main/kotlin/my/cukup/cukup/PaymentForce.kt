@@ -1,0 +1,162 @@
+package my.cukup.cukup
+
+import android.app.AlarmManager
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import java.io.File
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * "Ask right after I pay": opens the Confirm screen over whatever app is in front as soon as a payment is detected,
+ * brings it back 10 minutes after Later, and sends one evening reminder for anything still unanswered.
+ * Android lets an app open a screen on its own only when "Display over other apps" is allowed for it.
+ */
+object PaymentForce {
+    const val EXTRA_FORCED = "confirm_forced"
+    const val LIST = "@list" // opens Home, where the unanswered payments wait
+    const val ACTION_RECHECK = "my.cukup.cukup.DETECTED_RECHECK"
+    const val ACTION_EVENING = "my.cukup.cukup.DETECTED_EVENING"
+    private const val EVENING_CHANNEL = "detected_evening"
+    private const val EVENING_ID = 6990
+    private const val LATER_MS = 10 * 60 * 1000L
+    private const val EVENING_HOUR = 21
+    private val waiting = LinkedHashSet<String>() // detections that arrived while the phone was locked
+
+    fun canOverlay(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
+
+    private fun locked(c: Context): Boolean = try {
+        (c.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Saved or deleted on the banner, or in the app. */
+    fun answered(c: Context, id: String): Boolean = PaymentInbox.isAnswered(c, id) || id in DetectCtx.load(c).done
+
+    /** A new payment, or its Later ran out: open the Confirm screen now, or as soon as the phone is unlocked. */
+    fun ask(c: Context, id: String) {
+        if (!DetectCtx.load(c).forced || !canOverlay(c) || answered(c, id)) return
+        if (locked(c)) {
+            synchronized(waiting) { waiting.add(id) }
+            return
+        }
+        open(c, id)
+    }
+
+    /** The phone was unlocked: open the newest payment that arrived while it was locked. */
+    fun unlocked(c: Context) {
+        val ids = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+        ids.lastOrNull { !answered(c, it) }?.let { open(c, it) }
+    }
+
+    private fun open(c: Context, id: String) {
+        try {
+            c.startActivity(
+                Intent(c, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(PaymentPrompt.EXTRA_CONFIRM, id)
+                    .putExtra(EXTRA_FORCED, true),
+            )
+        } catch (e: Exception) {
+            // Android refused: the banner and the Home card still ask
+        }
+    }
+
+    private fun alarms(c: Context) = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    private fun broadcast(c: Context, action: String, code: Int, id: String? = null): PendingIntent {
+        val i = Intent(c, PaymentRecheck::class.java).setAction(action)
+        if (id != null) i.putExtra("id", id)
+        return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** Later: ask again in about 10 minutes. Inexact, so no exact-alarm permission is needed. */
+    fun later(c: Context, id: String) {
+        try {
+            alarms(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + LATER_MS, broadcast(c, ACTION_RECHECK, PaymentPrompt.notifId(id), id))
+        } catch (e: Exception) {
+            // no alarm: it still waits on Home and in the evening check
+        }
+    }
+
+    private fun kl(): Calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kuala_Lumpur"))
+
+    /** Sets (or clears) tonight's 9 pm check. Called when the listener starts, when the app opens, and after each check. */
+    fun scheduleEvening(c: Context) {
+        val pi = broadcast(c, ACTION_EVENING, EVENING_ID)
+        try {
+            if (!DetectCtx.load(c).evening) {
+                alarms(c).cancel(pi)
+                return
+            }
+            val at = kl().apply {
+                set(Calendar.HOUR_OF_DAY, EVENING_HOUR); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis() + 60_000) add(Calendar.DAY_OF_MONTH, 1)
+            }
+            alarms(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.timeInMillis, pi)
+        } catch (e: Exception) {
+            // no alarm this time
+        }
+    }
+
+    /** 9 pm: one notification if any of today's payments are still unanswered. */
+    fun evening(c: Context) {
+        try {
+            val ctx = DetectCtx.load(c)
+            if (!ctx.evening) return
+            val f = File(c.filesDir, "detected.jsonl")
+            val lines = if (f.exists()) f.readLines() else emptyList()
+            val start = kl().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+            val n = PaymentDetect.unansweredBetween(lines, ctx.done, start, start + 24 * 3600 * 1000L)
+            if (n > 0) notifyEvening(c, n)
+        } catch (e: Exception) {
+            // skip tonight
+        } finally {
+            scheduleEvening(c)
+        }
+    }
+
+    private fun notifyEvening(c: Context, n: Int) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(EVENING_CHANNEL, "Evening check", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "At 9 pm, if any of today's payments are not saved yet"
+        })
+        val open = PendingIntent.getActivity(
+            c, EVENING_ID,
+            Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(PaymentPrompt.EXTRA_CONFIRM, LIST),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = if (n == 1) "1 payment not saved today" else "$n payments not saved today"
+        val b = Notification.Builder(c, EVENING_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_cukup)
+            .setContentTitle(title)
+            .setContentText("Tap to save or delete them before you forget.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        try {
+            nm.notify(EVENING_ID, b.build())
+        } catch (e: SecurityException) {
+            // notifications are off for Cukup
+        }
+    }
+}
+
+/** Later ran out, or it is 9 pm. */
+class PaymentRecheck : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        when (i.action) {
+            PaymentForce.ACTION_RECHECK -> i.getStringExtra("id")?.let { PaymentForce.ask(c, it) }
+            PaymentForce.ACTION_EVENING -> PaymentForce.evening(c)
+        }
+    }
+}

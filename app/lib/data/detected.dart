@@ -18,6 +18,8 @@ import 'providers.dart';
 const _channel = MethodChannel('cukup/share');
 const _doneKey = 'detected.done';
 const _cardsKey = 'detected.cards';
+const forcedKey = 'detected.forced'; // '1': open the Confirm screen by itself right after a payment
+const eveningKey = 'detected.evening'; // '0': no 9 pm check (on unless turned off)
 
 /// True only inside the background run started by a banner Save (data/background.dart): no screen, so no lifecycle to watch.
 bool detectedHeadless = false;
@@ -62,6 +64,41 @@ Future<String?> takeConfirmId() async {
   } catch (_) {
     return null;
   }
+}
+
+/// May Cukup open a screen by itself ("Display over other apps")? Needed for "Ask right after I pay".
+Future<bool> canOverlay() async {
+  try {
+    return await _channel.invokeMethod<bool>('canOverlay') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> openOverlaySettings() async {
+  try {
+    await _channel.invokeMethod('overlaySettings');
+  } catch (_) {}
+}
+
+/// Later on the Confirm screen: Android asks again in about 10 minutes, and Cukup steps back to the app you were in.
+Future<void> askAgainLater(String id) async {
+  try {
+    await _channel.invokeMethod('later', id);
+  } catch (_) {}
+}
+
+/// Back to the app that was open before the Confirm screen opened by itself.
+Future<void> leaveToPreviousApp() async {
+  try {
+    await _channel.invokeMethod('leave');
+  } catch (_) {}
+}
+
+Future<void> _rescheduleEvening() async {
+  try {
+    await _channel.invokeMethod('evening');
+  } catch (_) {}
 }
 
 /// Everything the listener has seen, newest first, for the log in Settings.
@@ -271,7 +308,11 @@ class DetectedController extends Notifier<List<Detected>> {
         'rules': {for (final e in rules.entries) if (int.tryParse(e.value) != null) e.key.substring(5): int.parse(e.value)},
         'cards': _cards,
         'location': await locationOn(_db), // the listener reads where you are only when this is on
+        'forced': await _db.getKv(forcedKey) == '1',
+        'evening': await _db.getKv(eveningKey) != '0',
+        'done': (await _done()).toList().reversed.take(200).toList(), // so Later and the 9 pm check skip what the app dealt with
       }));
+      await _rescheduleEvening();
     } catch (_) {
       // the banner falls back to "Other" and asks about the card
     }
@@ -293,6 +334,18 @@ class DetectedController extends Notifier<List<Detected>> {
     final ok = await _store(d, choice);
     await _finish(d);
     if (ok) ref.read(syncProvider.notifier).run();
+  }
+
+  /// Saved somewhere else (split from Check and save): clear it from the inbox, the banner and the Home card.
+  Future<void> finishElsewhere(Detected d) async {
+    d.via = 'split';
+    await _finish(d);
+  }
+
+  /// Turns "Ask right after I pay" or the 9 pm check on or off, and tells the listener.
+  Future<void> setSwitch(String key, bool on) async {
+    await _db.setKv(key, on ? '1' : '0');
+    await _exportContext(await _spendCats());
   }
 
   /// Delete: it was not a spend, or you do not want it logged.

@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/format.dart';
 import '../core/pay_notif.dart';
 import '../data/detected.dart';
+import '../data/providers.dart';
 import '../theme/theme.dart';
 
 /// Settings > Detect payments: turn it on, and see exactly what was read.
@@ -17,6 +18,9 @@ class DetectedPage extends ConsumerStatefulWidget {
 
 class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBindingObserver {
   bool _on = false;
+  bool _forced = false; // "Ask right after I pay"
+  bool _evening = true; // the 9 pm check
+  bool _overlay = false; // "Display over other apps" allowed
   List<LogLine> _log = const [];
 
   @override
@@ -40,10 +44,17 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
   Future<void> _load() async {
     final on = await detectAccess();
     final log = await detectedLog();
+    final db = ref.read(dbProvider);
+    final forced = await db.getKv(forcedKey) == '1';
+    final evening = await db.getKv(eveningKey) != '0';
+    final overlay = await canOverlay();
     if (mounted) {
       setState(() {
         _on = on;
         _log = log;
+        _forced = forced;
+        _evening = evening;
+        _overlay = overlay;
       });
     }
   }
@@ -60,6 +71,17 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
       b.writeln('${_when(l.at)} | ${l.app} | ${l.kind == 'pay' ? 'PAY ${rm(l.cents ?? 0)}' : l.kind == 'merge' ? 'same payment ${rm(l.cents ?? 0)}' : 'skipped'} | ${l.title} | ${l.text.replaceAll('\n', ' ')}');
     }
     await SharePlus.instance.share(ShareParams(text: b.toString()));
+  }
+
+  Future<void> _setForced(bool v) async {
+    await ref.read(detectedProvider.notifier).setSwitch(forcedKey, v);
+    if (v && !await canOverlay()) await openOverlaySettings(); // Android asks once: allow "Display over other apps" for Cukup
+    await _load();
+  }
+
+  Future<void> _setEvening(bool v) async {
+    await ref.read(detectedProvider.notifier).setSwitch(eveningKey, v);
+    await _load();
   }
 
   @override
@@ -99,6 +121,42 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                 ),
                 TextButton(onPressed: openAppInfo, style: TextButton.styleFrom(foregroundColor: Brand.forest, padding: EdgeInsets.zero), child: const Text('Open App info')),
               ],
+            ]),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(color: Brand.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.line)),
+            child: Column(children: [
+              SwitchListTile(
+                title: const Text('Ask right after I pay', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(
+                  !_forced
+                      ? 'Opens a full-screen card over whatever app you are in as soon as a payment is detected: Save, Split bill, Delete, or Later.'
+                      : _overlay
+                          ? 'On. Later asks again after 10 minutes. If the phone is locked, it opens when you unlock.'
+                          : 'Needs â€œDisplay over other appsâ€. Tap Allow below, then turn it on for Cukup.',
+                  style: TextStyle(fontSize: 12, color: _forced && !_overlay ? Brand.danger : Brand.muted),
+                ),
+                value: _forced,
+                activeThumbColor: Brand.paper,
+                activeTrackColor: Brand.forest,
+                onChanged: _setForced,
+              ),
+              if (_forced && !_overlay)
+                const ListTile(
+                  leading: Icon(Icons.open_in_new, color: Brand.forest),
+                  title: Text('Allow â€œDisplay over other appsâ€', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)),
+                  onTap: openOverlaySettings,
+                ),
+              const Divider(height: 1, color: Brand.line),
+              SwitchListTile(
+                title: const Text('Evening check at 9 pm', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('One reminder if any of todayâ€™s payments are not saved yet.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                value: _evening,
+                activeThumbColor: Brand.paper,
+                activeTrackColor: Brand.forest,
+                onChanged: _setEvening,
+              ),
             ]),
           ),
           const SizedBox(height: 22),

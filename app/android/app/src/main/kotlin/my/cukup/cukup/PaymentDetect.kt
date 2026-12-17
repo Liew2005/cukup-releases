@@ -132,6 +132,31 @@ object PaymentDetect {
     /** The key shop rules are stored under: lower case, single spaces. Must match AppDatabase.ruleKey in the Flutter app. */
     fun shopKey(shop: String): String = shop.lowercase().replace(spaces, " ").trim()
 
+    private val kindOf = Regex("\"k\":\"(\\w+)\"")
+    private val idOf = Regex("\"id\":\"([^\"]+)\"")
+    private val timeOf = Regex("\"t\":(\\d+)")
+
+    /**
+     * How many payments seen between [from] and [to] (epoch ms) are still waiting: no Save or Delete on the banner
+     * (an "act" line) and not dealt with in the app ([done]). Used by the 9 pm check.
+     */
+    fun unansweredBetween(lines: List<String>, done: Set<String>, from: Long, to: Long): Int {
+        val pays = LinkedHashSet<String>()
+        val acted = HashSet<String>()
+        for (line in lines) {
+            val k = kindOf.find(line)?.groupValues?.get(1) ?: continue
+            val id = idOf.find(line)?.groupValues?.get(1) ?: continue
+            when (k) {
+                "pay" -> {
+                    val t = timeOf.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                    if (t in from until to) pays.add(id)
+                }
+                "act" -> acted.add(id)
+            }
+        }
+        return pays.count { it !in acted && it !in done }
+    }
+
     /** cash | debit | ewallet | credit_card, or null when it is a card we have not been told about yet. */
     fun payType(kind: String, card: String?, cards: Map<String, String>): String? = when (kind) {
         "wallet" -> "ewallet"

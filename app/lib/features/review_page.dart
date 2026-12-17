@@ -9,6 +9,8 @@ import '../core/ledger.dart';
 import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../data/detected.dart';
+import '../core/pay_notif.dart';
 import '../data/ledger.dart';
 import '../data/location.dart';
 import '../data/receipt_photos.dart';
@@ -95,7 +97,10 @@ List<_Row> _expand(List<_Line> lines, String Function() newId) {
 /// Check what was read from a receipt, untick items that are not yours, and save your share.
 /// Also used to edit a saved receipt that has items (pass [editId]).
 class ReviewPage extends ConsumerStatefulWidget {
-  const ReviewPage({super.key, this.parsed, this.editId});
+  const ReviewPage({super.key, this.parsed, this.editId, this.detectionId});
+
+  /// Split bill from a detected payment: what you paid becomes the bill, saved as that payment.
+  final String? detectionId;
   final ParsedReceipt? parsed;
   final String? editId;
   @override
@@ -127,6 +132,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   List<String> _hints = const [];
   String? _error;
   SpotGrab? _spot; // where you are, for a new entry
+  Detected? _det; // the detected payment this bill is being split from
   bool _photoKept = false;
 
   @override
@@ -188,6 +194,21 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       _hints = p.hints();
       _lines.addAll(p.items.map((i) => i.qty > 1 ? _Line(_uuid.v4(), i.name, i.qty, i.unitCents, i.qty) : _Line(_uuid.v4(), i.name, 1, i.priceCents, 1)));
       _total = p.totalCents ?? (_lines.fold<int>(0, (s, l) => s + l.total) + _tax + p.roundingCents);
+    }
+    if (widget.detectionId != null) {
+      final dc = ref.read(detectedProvider.notifier);
+      final d = ref.read(detectedProvider).where((x) => x.id == widget.detectionId).firstOrNull;
+      if (d != null) {
+        _det = d;
+        if (_merchant.text.trim().isEmpty) _merchant.text = d.merchant;
+        _date = d.date;
+        final read = p?.totalCents ?? (_lines.isEmpty ? null : _total);
+        if (read != null && read != d.cents) _hints = [..._hints, 'The receipt says ${rm(read)} but you paid ${rm(d.cents)}. Splitting what you paid.'];
+        _total = d.cents; // what you paid wins
+        _payment = dc.payFor(d) ?? 'ewallet';
+        _method = d.card ?? dc.methodFor(d) ?? payTypeLabels[_payment];
+        _isImport = p == null || p.isImport;
+      }
     }
     if (widget.editId == null) {
       final learned = await ref.read(dbProvider).getRule(_merchant.text); // your past choice beats the guess
@@ -410,6 +431,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     if (share <= 0) {
       // Your friends cover the whole bill: nothing of yours to log, only what they owe you.
       await ref.read(ledgerProvider.notifier).addDebts(_debts(null, merchant));
+      if (_det != null) await ref.read(detectedProvider.notifier).finishElsewhere(_det!);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       context.go('/');
@@ -418,12 +440,12 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         ..showSnackBar(const SnackBar(content: Text('Saved for your friends. Nothing added to your spending.')));
       return;
     }
-    if (widget.editId == null && !await confirmNotDuplicate(context, ref, merchant: merchant, amountCents: share, date: _date, reference: _reference)) {
+    if (widget.editId == null && _det == null && !await confirmNotDuplicate(context, ref, merchant: merchant, amountCents: share, date: _date, reference: _reference)) {
       if (mounted) setState(() => _saving = false);
       return;
     }
     final now = nowIso();
-    final id = _existing?.id ?? _uuid.v4();
+    final id = _existing?.id ?? _det?.txnId ?? _uuid.v4(); // a detected payment keeps its fixed id, so it is never logged twice
     final spot = _existing == null ? await _spot?.take() : null;
     await ref.read(dbProvider).saveTxn(
           TxnsCompanion.insert(
@@ -457,6 +479,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     }
     await ref.read(dbProvider).learnRule(merchant, catId);
     await ref.read(ledgerProvider.notifier).saveSplit(id, _splitConfig(), _debts(id, merchant)); // new or edited: friends' shares follow the receipt
+    if (_det != null) await ref.read(detectedProvider.notifier).finishElsewhere(_det!);
     ref.read(syncProvider.notifier).run();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);

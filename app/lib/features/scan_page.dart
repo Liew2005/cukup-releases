@@ -8,7 +8,10 @@ import '../data/scan_service.dart';
 import '../theme/theme.dart';
 
 class ScanPage extends ConsumerStatefulWidget {
-  const ScanPage({super.key});
+  const ScanPage({super.key, this.detectionId});
+
+  /// Split bill from a detected payment: the camera opens at once, and Check and save starts from that payment.
+  final String? detectionId;
   @override
   ConsumerState<ScanPage> createState() => _ScanPageState();
 }
@@ -17,6 +20,14 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   final _picker = ImagePicker();
   bool _busy = false;
   String? _error;
+
+  String get _reviewPath => widget.detectionId == null ? '/review' : '/review?det=${widget.detectionId}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.detectionId != null) WidgetsBinding.instance.addPostFrameCallback((_) => _go(ImageSource.camera));
+  }
 
   Future<void> _go(ImageSource source) async {
     if (_busy) return;
@@ -34,7 +45,11 @@ class _ScanPageState extends ConsumerState<ScanPage> {
     try {
       final parsed = await ref.read(scanServiceProvider).scan(file.path);
       if (!mounted) return;
-      context.push('/review', extra: parsed);
+      if (widget.detectionId != null) {
+        context.pushReplacement(_reviewPath, extra: parsed);
+      } else {
+        context.push(_reviewPath, extra: parsed);
+      }
     } on ScanFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -46,13 +61,22 @@ class _ScanPageState extends ConsumerState<ScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.detectionId == null) return _body(context);
+    return Scaffold(
+      appBar: AppBar(leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => context.pop())),
+      body: _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final split = widget.detectionId != null;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Scan a receipt', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+            Text(split ? 'Scan the receipt to split' : 'Scan a receipt', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
             const SizedBox(height: 8),
             const Text('Lay it flat, use good light, and get the whole receipt in the frame. Works without internet.', style: TextStyle(fontSize: 15, color: Brand.muted, height: 1.4)),
             const Spacer(),
@@ -82,7 +106,10 @@ class _ScanPageState extends ConsumerState<ScanPage> {
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: Brand.forest, side: const BorderSide(color: Brand.line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ),
               const SizedBox(height: 8),
-              TextButton(onPressed: () => context.push('/add'), child: const Text('Add by hand instead', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600))),
+              if (split)
+                TextButton(onPressed: () => context.pushReplacement(_reviewPath), child: const Text('No receipt? Split evenly', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)))
+              else
+                TextButton(onPressed: () => context.push('/add'), child: const Text('Add by hand instead', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600))),
             ],
             const Spacer(flex: 2),
           ],

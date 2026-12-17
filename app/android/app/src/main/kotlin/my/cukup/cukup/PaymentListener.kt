@@ -98,7 +98,15 @@ object PaymentInbox {
  * What the banner needs to guess a category and a payment type. Flutter writes detect_ctx.json whenever
  * categories, shop rules or remembered cards change; this side only reads it.
  */
-class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val cards: Map<String, String>, val location: Boolean = false) {
+class DetectCtx(
+    val cats: Map<Int, String>,
+    val rules: Map<String, Int>,
+    val cards: Map<String, String>,
+    val location: Boolean = false,
+    val forced: Boolean = false, // "Ask right after I pay"
+    val evening: Boolean = true, // the 9 pm check
+    val done: Set<String> = emptySet(), // detections saved or deleted in the app
+) {
     fun categoryFor(shop: String?): String {
         val id = shop?.let { rules[PaymentDetect.shopKey(it)] }
         return id?.let { cats[it] } ?: "Other"
@@ -110,6 +118,9 @@ class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val car
             val rules = HashMap<String, Int>()
             val cards = HashMap<String, String>()
             var location = false
+            var forced = false
+            var evening = true
+            val done = HashSet<String>()
             try {
                 val f = File(c.filesDir, "detect_ctx.json")
                 if (f.exists()) {
@@ -118,17 +129,46 @@ class DetectCtx(val cats: Map<Int, String>, val rules: Map<String, Int>, val car
                     j.optJSONObject("rules")?.let { o -> for (k in o.keys()) rules[k] = o.optInt(k) }
                     j.optJSONObject("cards")?.let { o -> for (k in o.keys()) cards[k] = o.optString(k) }
                     location = j.optBoolean("location", false)
+                    forced = j.optBoolean("forced", false)
+                    evening = j.optBoolean("evening", true)
+                    j.optJSONArray("done")?.let { a -> for (n in 0 until a.length()) done.add(a.optString(n)) }
                 }
             } catch (e: Exception) {
                 // missing or half-written: guess without it
             }
-            return DetectCtx(cats, rules, cards, location)
+            return DetectCtx(cats, rules, cards, location, forced, evening, done)
         }
     }
 }
 
 /** Reads payment notifications from the wallet and bank apps and offers to save each one. Nothing leaves the phone. */
 class PaymentListener : NotificationListenerService() {
+    private val unlock = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = PaymentForce.unlocked(c)
+    }
+    private var listening = false
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        try {
+            if (!listening) {
+                androidx.core.content.ContextCompat.registerReceiver(this, unlock, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+                listening = true
+            }
+        } catch (e: Exception) {
+            // without it, a payment made while locked waits for the banner or Later
+        }
+        PaymentForce.scheduleEvening(this)
+    }
+
+    override fun onListenerDisconnected() {
+        if (listening) {
+            try { unregisterReceiver(unlock) } catch (e: Exception) {}
+            listening = false
+        }
+        super.onListenerDisconnected()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         try {
             if (sbn != null) handle(sbn)
@@ -194,6 +234,7 @@ class PaymentListener : NotificationListenerService() {
         PaymentInbox.remember(this, seen)
         PaymentPrompt.show(this, seen, quiet = false)
         PaymentLocation.capture(this, id, DetectCtx.load(this)) // where you were, if "Save where I paid" is on
+        PaymentForce.ask(this, id) // "Ask right after I pay": the Confirm screen over whatever is open
     }
 }
 

@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <!-- "Ask right after I pay" (off until you turn it on): lets Cukup open the Confirm screen by itself -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <application
         android:label="Cukup"
         android:name="${applicationName}"
@@ -51,6 +53,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".PaymentActionReceiver" android:exported="false" />
+        <receiver android:name=".PaymentRecheck" android:exported="false" />
         <!-- Runs the app's Dart code without a screen when Save is tapped on a payment banner. -->
         <receiver android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" android:exported="false">
             <intent-filter>
