@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/config.dart';
 import '../core/update.dart';
+import 'providers.dart' show authStoreProvider;
 
 const _channel = MethodChannel('cukup/share');
 
@@ -20,12 +21,20 @@ final appVersionProvider = FutureProvider<AppVersion>((ref) async {
   return AppVersion(p.version, int.tryParse(p.buildNumber) ?? 0);
 });
 
-/// Checks the release page once per launch. Null means up to date, no feed set, or no connection.
+/// Builds are only handed to a signed-in phone, so every update request carries the sign-in token.
+Map<String, String> _signedIn(String? token) => token == null ? const {} : {'Authorization': 'Bearer $token'};
+
+/// The token the update download needs (the API client keeps it after sign-in).
+String? updateToken(WidgetRef ref) => ref.read(authStoreProvider).token;
+
+/// Checks your server once per launch. Null means up to date, no feed set, signed out, or no connection.
 final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
   if (updateFeed.isEmpty) return null;
+  final token = ref.read(authStoreProvider).token;
+  if (token == null) return null;
   try {
     final current = await ref.watch(appVersionProvider.future);
-    final res = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8), responseType: ResponseType.plain)).get<Object?>(updateFeed);
+    final res = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8), responseType: ResponseType.plain, headers: _signedIn(token))).get<Object?>(updateFeed);
     return newerThan(current.build, parseUpdate(decodeFeed(res.data)));
   } catch (_) {
     return null;
@@ -33,11 +42,11 @@ final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
 });
 
 /// Downloads the update and hands it to the Android installer. Returns a message when something needs the user's attention.
-Future<String?> downloadAndInstall(UpdateInfo u, void Function(double) onProgress) async {
+Future<String?> downloadAndInstall(UpdateInfo u, String? token, void Function(double) onProgress) async {
   try {
     final dir = await getTemporaryDirectory();
     final path = '${dir.path}/cukup-update.apk';
-    await Dio().download(u.apkUrl, path, onReceiveProgress: (got, total) {
+    await Dio(BaseOptions(headers: _signedIn(token))).download(u.apkUrl, path, onReceiveProgress: (got, total) {
       if (total > 0) onProgress(got / total);
     });
     final r = await _channel.invokeMethod<String>('install', path);

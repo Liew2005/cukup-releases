@@ -1,4 +1,4 @@
-﻿import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database } from '@cloudflare/workers-types';
 
 export interface Env {
   DB: D1Database;
@@ -8,6 +8,8 @@ export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string; // optional override, otherwise a fallback list is tried
   GEMINI_BASE_URL?: string; // tests only
+  GITHUB_TOKEN?: string; // read-only token for the private repo that holds the app builds
+  RELEASES_REPO?: string; // owner/name of that repo
 }
 
 export type AppEnv = { Bindings: Env };

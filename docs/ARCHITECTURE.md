@@ -161,4 +161,4 @@ Reminders (bills, daily nudge, weekly summary, cap alerts) are scheduled locally
 
 ## Over-the-air updates
 
-`scripts/release.ps1` bumps the build number, builds a signed arm64 release APK, and publishes it with a small `version.json` to a public GitHub releases repo. The app reads that file once per launch, compares build numbers, and hands the downloaded APK to the Android installer through a `FileProvider`.
+`scripts/release.ps1` bumps the build number, builds a signed arm64 release APK, and publishes it with a small `version.json` to a **private** GitHub repo. The app asks the Worker (`GET /update/latest`, signed in) once per launch; the Worker reads the newest release with a read-only token (`GITHUB_TOKEN` secret, repo in `RELEASES_REPO`) and returns its `version.json` with the APK link pointing back at itself (`GET /update/apk`, streamed). The app compares build numbers and hands the downloaded APK to the Android installer through a `FileProvider`. Nobody without the app password can download a build.

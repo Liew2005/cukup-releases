@@ -2,6 +2,10 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.1.1 (build 16), 17 December 2026
+
+- Updates now come from your own server, and only to a signed-in phone. Builds move to a private repo, so the app can no longer be downloaded by anyone else.
+
 ## 2.1.0 (build 15), 17 December 2026
 
 - **Ask right after I pay** (Settings > Detect payments, off until you turn it on): as soon as a payment is detected, a full-screen card opens over whatever app you are in with Save, Split bill, Delete and Later. Back does not close it. Later asks again after 10 minutes; if the phone is locked, it opens when you unlock. Needs "Display over other apps".

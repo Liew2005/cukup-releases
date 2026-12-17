@@ -1,4 +1,4 @@
-﻿// Run with `wrangler dev` already serving on BASE. Usage: node --test scripts/smoke.test.mjs
+// Run with `wrangler dev` already serving on BASE. Usage: node --test scripts/smoke.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -287,4 +287,13 @@ test('location on an entry, and the receipt photo: upload, fetch, replace, delet
   assert.equal((await api('DELETE', '/transactions/' + id + '/receipt')).status, 200);
   assert.equal((await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } })).status, 404);
   await api('DELETE', '/transactions/' + id);
+});
+
+test('app updates are for signed-in phones only, and say when they are not set up', async () => {
+  const anon = await fetch(BASE + '/update/latest');
+  assert.equal(anon.status, 401);
+  const apk = await fetch(BASE + '/update/apk');
+  assert.equal(apk.status, 401);
+  const r = await api('GET', '/update/latest');
+  assert.ok([503, 502, 404].includes(r.status), `got ${r.status}`); // no GITHUB_TOKEN in local dev
 });

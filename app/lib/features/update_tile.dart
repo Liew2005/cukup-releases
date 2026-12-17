@@ -22,7 +22,7 @@ class _UpdateTileState extends ConsumerState<UpdateTile> {
       _progress = 0;
       _message = null;
     });
-    final msg = await downloadAndInstall(u, (p) {
+    final msg = await downloadAndInstall(u, updateToken(ref), (p) {
       if (mounted) setState(() => _progress = p);
     });
     if (mounted) {

@@ -89,6 +89,8 @@ Open Settings > Detect payments and allow notification access. Because the app i
 .\scripts\release.ps1 -Repo your-name/your-releases-repo -Notes "What changed"
 ```
 
+Releases go to a **private** repo; the Worker hands builds to signed-in phones. Once: create a fine-grained GitHub token with read-only "Contents" access to that repo only, run `npx wrangler secret put GITHUB_TOKEN` and paste it, and set `RELEASES_REPO` in `wrangler.toml` to the repo's owner/name.
+
 Apply any new migrations first (`npx wrangler d1 migrations apply cukup --remote`) and deploy the Worker, because a new app version may rely on them. The script bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
 
 ## Publishing the source

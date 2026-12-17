@@ -29,6 +29,7 @@ The helper scripts that set secrets read the password from a hidden prompt and p
 
 - Input is validated on the server: types, ranges, whole-cent amounts, ID formats and list sizes.
 - CSV export neutralises formula injection.
+- App builds are not public. They live in a private repo and the Worker serves them only to a signed-in phone, reading the repo with a read-only token kept as a Worker secret.
 - The OTA updater only accepts an `https` APK link, and Android's package installer refuses an update that is not signed with the same key as the installed app.
 
 ## Reporting an issue

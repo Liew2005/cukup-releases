@@ -11,7 +11,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.1.0-1f6f4a)
+![Version](https://img.shields.io/badge/version-2.1.1-1f6f4a)
 ![Tests](https://img.shields.io/badge/tests-150%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
@@ -24,9 +24,9 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 
 ## Download
 
-Current version: **2.1.0** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Grab the latest APK from the [Releases page](https://github.com/Liew2005/cukup-releases/releases/latest), allow installs from your browser when Android asks, and open it. The app updates itself from this same release feed.
+Current version: **2.1.1** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Builds are **not public at the moment**: the app is in private use, and updates are delivered only to signed-in phones through its own server.
 
-The public build talks to the author's own private backend, so to use it for yourself, deploy your own Worker and build the app (see [Getting started](#getting-started)).
+To run Cukup yourself, deploy your own Worker and build the app from this source (see [Getting started](#getting-started)).
 
 ## Why Cukup?
 
@@ -91,7 +91,7 @@ Full history in the [changelog](docs/CHANGELOG.md).
 |---|---|
 | **Private by design** | Your own server, no bank login, allowlisted apps only, long numbers masked, location read once per entry and never tracked. |
 | **Native touches** | Home-screen widget, Quick Settings tile, launcher shortcut, reminders, fingerprint lock, CSV export. |
-| **Updates itself** | Checks a public release feed and installs new versions. |
+| **Updates itself** | Checks your own server for a new build and installs it. Builds are served only to a signed-in phone. |
 
 More detail: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -119,12 +119,13 @@ flowchart LR
     end
 
     G["Gemini API"]
-    GH["GitHub Releases<br/>version.json + APK"]
+    GH["Private GitHub repo<br/>version.json + APK"]
 
     DB <-->|"JWT, sync"| W
     OCR -->|"receipt text"| W
     W -->|"structured JSON"| G
-    UI -->|"update check"| GH
+    UI -->|"update check, signed in"| W
+    W -->|"read-only token"| GH
 ```
 
 The phone is the source of truth for the person using it and works fully offline. The Worker stores a copy, parses receipts, and keeps a second device in step. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -219,7 +220,7 @@ cd worker && npm run typecheck && node scripts/receipt.test.mjs
 
 ## Notes on this repository
 
-This is a public, sanitised copy of a personal project. The deployed backend URL, database id, personal payment QR and pay link, signing keys and my own seed data are intentionally not included; placeholders mark where to add yours. Prebuilt APKs are on the [Releases page](https://github.com/Liew2005/cukup-releases/releases).
+This is a public, sanitised copy of a personal project. The deployed backend URL, database id, personal payment QR and pay link, signing keys and my own seed data are intentionally not included; placeholders mark where to add yours. Prebuilt APKs are not published.
 
 ## Author
 

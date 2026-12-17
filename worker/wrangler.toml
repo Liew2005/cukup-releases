@@ -6,6 +6,10 @@ preview_urls = false
 
 # Gemini refuses requests from Hong Kong, where Cloudflare serves Malaysia by default.
 # Run the Worker near Google's Singapore region instead.
+[vars]
+# The private repo that holds the app builds. The token to read it is a secret: wrangler secret put GITHUB_TOKEN
+RELEASES_REPO = "Liew2005/cukup-builds"
+
 [placement]
 region = "gcp:asia-southeast1"
 

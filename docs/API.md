@@ -70,6 +70,15 @@ Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`inco
 | GET | `/state` | Settings-like data that is not an entry (savings goal and sweeps, shop rules, remembered cards, reminder switches, pay link) as `{ doc, updated_at }`. The document is `{ "v": 1, "kv": { key: value } }` with text values. |
 | PUT | `/state` | Store the document. Validated and capped at 400 KB. The phone merges before writing; if the server copy is newer it returns `{ "stored": false, doc, updated_at }`. |
 
+## App updates
+
+Signed-in only. Builds are kept in a private GitHub repo and passed through the Worker.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/update/latest` | The newest build's `version.json` (`build`, `name`, `notes`, `apk`), with `apk` pointing at `/update/apk`. 503 when `GITHUB_TOKEN` or `RELEASES_REPO` is not set. |
+| GET | `/update/apk` | The newest build's APK, streamed. |
+
 ## Receipts and export
 
 | Method | Path | Description |

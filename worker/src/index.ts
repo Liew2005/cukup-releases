@@ -11,6 +11,7 @@ import { state } from './routes/state';
 import { paymentMethods } from './routes/payment_methods';
 import { receipts } from './routes/receipts';
 import { transactions } from './routes/transactions';
+import { update } from './routes/update';
 import { HttpError, type AppEnv } from './types';
 
 const app = new Hono<AppEnv>();
@@ -32,6 +33,7 @@ app.route('/ledger', ledger);
 app.route('/state', state);
 app.route('/payment-methods', paymentMethods);
 app.route('/parse-receipt', parse);
+app.route('/update', update); // app builds, signed-in phones only
 app.route('/', exportRoute);
 
 app.notFound((c) => c.json({ error: 'not_found', message: 'No such route' }, 404));
