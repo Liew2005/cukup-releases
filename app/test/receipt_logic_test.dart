@@ -1,30 +1,9 @@
-import 'package:cukup/core/split.dart';
+
 import 'package:cukup/data/local_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-({int priceCents, bool included}) it(int p, bool inc) => (priceCents: p, included: inc);
 
 void main() {
-  group('yourShare', () {
-    test('all ticked gives exactly the receipt total', () {
-      expect(yourShare(totalCents: 2150, items: [it(980, true), it(250, true), it(800, true)]), 2150);
-    });
-    test('splits tax and rounding in proportion', () {
-      // items 20.30, total 21.50. Keep 9.80 of 20.30 -> 21.50 * 980 / 2030 = 10.38
-      expect(yourShare(totalCents: 2150, items: [it(980, true), it(250, false), it(800, false)]), 1038);
-    });
-    test('nothing ticked is zero', () {
-      expect(yourShare(totalCents: 2150, items: [it(980, false), it(1050, false)]), 0);
-    });
-    test('no items falls back to the total', () {
-      expect(yourShare(totalCents: 1234, items: []), 1234);
-    });
-    test('never exceeds the total, even with discount lines', () {
-      final s = yourShare(totalCents: 800, items: [it(1000, true), it(-200, false)]);
-      expect(s, lessThanOrEqualTo(800));
-      expect(s, greaterThanOrEqualTo(0));
-    });
-  });
 
   group('LocalReceiptParser', () {
     const today = '2026-11-04';
@@ -84,6 +63,28 @@ CHANGE 28.50
       final r = LocalReceiptParser.parse('SHOP A\nTeh ais 2 2.50 5.00\nTOTAL 5.00', today: today);
       expect(r.items.single.name, 'Teh ais');
       expect(r.items.single.priceCents, 500);
+    });
+
+    test('a total that mentions tax is still the total', () {
+      final r = LocalReceiptParser.parse('SHOP A\nNasi lemak 10.00\nTeh ais 4.00\nSST 6% 0.84\nTotal (incl. SST) 14.84', today: today);
+      expect(r.totalCents, 1484);
+      expect(r.taxCents, 84);
+      expect(r.warnings, isNot(contains('total_inferred')));
+    });
+
+    test('total savings and total qty are not the total', () {
+      final r = LocalReceiptParser.parse('SHOP A\nMilo 12.00\nBread 5.00\nTOTAL 15.00\nTotal savings 2.00\nTotal qty 2.00', today: today);
+      expect(r.totalCents, 1500);
+      expect(r.items.last.priceCents, -200); // the savings explain the difference
+      expect(r.warnings, isNot(contains(startsWith('total_mismatch'))));
+    });
+
+    test('money off is negative however it is printed', () {
+      final a = LocalReceiptParser.parse('SHOP A\nShirt 50.00\nMember 5.00-\nTOTAL 45.00', today: today);
+      expect(a.items.last.priceCents, -500);
+      final b = LocalReceiptParser.parse('SHOP A\nShirt 50.00\nDiscount 10% 5.00\nTOTAL 45.00', today: today);
+      expect(b.items.last.priceCents, -500);
+      expect(b.warnings.where((w) => w.startsWith('total_mismatch')), isEmpty);
     });
 
     test('empty or junk text does not throw', () {

@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/format.dart';
+import '../core/push_body.dart' show maxCents;
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/providers.dart';
+import '../data/today.dart';
 import '../theme/theme.dart';
 import 'chips.dart';
+import 'once.dart';
 import 'sweep_cards.dart';
 
 const _kinds = {'spaylater': 'SPayLater', 'credit_card': 'Credit card', 'rent': 'Rent', 'utilities': 'Utilities', 'other': 'Other'};
@@ -51,12 +54,13 @@ class BillsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(billsProvider).asData?.value ?? const <Bill>[];
-    final today = todayKL();
+    final today = ref.watch(todayProvider);
     final monthSpay = ref.watch(spaylaterMonthProvider(firstOfMonth(today))).asData?.value ?? 0;
     final due = nextFirst(today);
     final upcoming = bills.where((b) => b.paidAt == null).toList();
     final paid = bills.where((b) => b.paidAt != null).toList()..sort((a, b) => b.paidAt!.compareTo(a.paidAt!));
-    final alreadyBilled = upcoming.any((b) => b.kind == 'spaylater' && b.dueDate == due);
+    final billed = bills.where((b) => b.kind == 'spaylater' && b.dueDate == due).firstOrNull;
+    final grown = billed != null && billed.paidAt == null && monthSpay > billed.amountCents; // bought more since the bill was added
     final unpaidTotal = upcoming.fold<int>(0, (s, b) => s + b.amountCents);
 
     return SafeArea(
@@ -80,7 +84,23 @@ class BillsPage extends ConsumerWidget {
                 const SizedBox(height: 2),
                 Text(rm(monthSpay), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Brand.forest)),
                 Text('Falls due on ${shortDate(due)}.', style: const TextStyle(fontSize: 13, color: Brand.muted)),
-                if (!alreadyBilled)
+                if (grown)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Your bill still says ${rm(billed.amountCents)}.', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+                        onPressed: () async {
+                          await ref.read(dbProvider).saveBill(billed.toCompanion(false).copyWith(amountCents: Value(monthSpay)));
+                          ref.read(syncProvider.notifier).run();
+                        },
+                        child: Text('Update it to ${rm(monthSpay)}'),
+                      ),
+                    ]),
+                  ),
+                if (billed == null)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: FilledButton(
@@ -156,7 +176,8 @@ class _BillForm extends ConsumerStatefulWidget {
   ConsumerState<_BillForm> createState() => _BillFormState();
 }
 
-class _BillFormState extends ConsumerState<_BillForm> {
+class _BillFormState extends ConsumerState<_BillForm> with Once {
+  bool _saving = false;
   late final _name = TextEditingController(text: widget.bill?.name ?? widget.name ?? '');
   late final _amount = TextEditingController(text: (widget.bill?.amountCents ?? widget.amount) == null ? '' : ((widget.bill?.amountCents ?? widget.amount)! / 100).toStringAsFixed(2));
   late String _kind = widget.bill?.kind ?? 'spaylater';
@@ -182,11 +203,18 @@ class _BillFormState extends ConsumerState<_BillForm> {
     if (picked != null) setState(() => _due = ymd(picked));
   }
 
-  Future<void> _save() async {
+  Future<void> _save() => once(_saveNow, failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  Future<void> _saveNow() async {
     final cents = parseCents(_amount.text);
     final name = _name.text.trim();
     if (name.isEmpty) return setState(() => _error = 'Give the bill a name.');
     if (cents == null || cents <= 0) return setState(() => _error = 'Enter the amount, like 120.50.');
+    if (cents > maxCents) return setState(() => _error = 'That amount is too large.');
+    setState(() => _saving = true); // stays on while the sheet closes, so a quick second tap cannot add it twice
     await ref.read(dbProvider).saveBill(BillsCompanion(
           id: Value(widget.bill?.id ?? const Uuid().v4()),
           name: Value(name),
@@ -227,7 +255,7 @@ class _BillFormState extends ConsumerState<_BillForm> {
           PickChips<String>(options: _kinds, selected: _kind, onSelected: (k) => setState(() => _kind = k)),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
           const SizedBox(height: 18),
-          FilledButton(onPressed: _save, child: Text(widget.bill == null ? 'Save bill' : 'Save changes')),
+          FilledButton(onPressed: _saving ? null : _save, child: Text(widget.bill == null ? 'Save bill' : 'Save changes')),
           if (widget.bill != null) Center(child: TextButton(onPressed: _delete, child: const Text('Delete bill', style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w600)))),
         ]),
       ),

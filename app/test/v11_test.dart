@@ -69,6 +69,7 @@ void main() {
       for (final c in ['lat', 'lng', 'place']) {
         await db.customStatement('ALTER TABLE txns DROP COLUMN $c'); // added in version 6
       }
+      await db.customStatement('ALTER TABLE pending_ops DROP COLUMN rejected'); // added in version 7
       await db.customStatement('PRAGMA user_version = 4');
       await db.close();
 

@@ -65,6 +65,31 @@ void main() {
     await db.close();
   });
 
+  test('a phone on version 6 (2.0.0 to 2.1.2) upgrades with entries still waiting to sync', () async {
+    final dir = await Directory.systemTemp.createTemp('cukup-mig7');
+    final file = File('${dir.path}/old.sqlite');
+    try {
+      var db = AppDatabase.forTesting(NativeDatabase(file));
+      await db.saveTxn(
+        TxnsCompanion.insert(id: 'wait-1', spentAt: '2026-12-20', merchant: 'Kopitiam', amountCents: 980, categoryId: 1, paymentType: 'ewallet', createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', lat: const Value(3.07)),
+        const [],
+      );
+      await db.queuePhoto('wait-1', 'put');
+      await db.customStatement('ALTER TABLE pending_ops DROP COLUMN rejected');
+      await db.customStatement('PRAGMA user_version = 6');
+      await db.close();
+
+      db = AppDatabase.forTesting(NativeDatabase(file));
+      expect((await db.getTxn('wait-1'))!.lat, 3.07);
+      final ops = await db.opsToSend();
+      expect([for (final o in ops) o.entityId], ['wait-1', 'img:wait-1']);
+      expect(ops.every((o) => o.rejected == null), isTrue);
+      await db.close();
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
   test('a phone on the version 5 database upgrades and keeps its entries', () async {
     final dir = await Directory.systemTemp.createTemp('cukup-mig6');
     final file = File('${dir.path}/old.sqlite');
@@ -77,6 +102,7 @@ void main() {
       await db.customStatement('ALTER TABLE txns DROP COLUMN lat');
       await db.customStatement('ALTER TABLE txns DROP COLUMN lng');
       await db.customStatement('ALTER TABLE txns DROP COLUMN place');
+      await db.customStatement('ALTER TABLE pending_ops DROP COLUMN rejected'); // added in version 7
       await db.customStatement('PRAGMA user_version = 5');
       await db.close();
 

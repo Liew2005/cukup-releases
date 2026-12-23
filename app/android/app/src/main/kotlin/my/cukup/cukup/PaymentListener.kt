@@ -24,8 +24,7 @@ object PaymentInbox {
     private const val NAME = "detected.jsonl"
     private const val MAX_BYTES = 300_000L
     private const val KEEP_LINES = 500
-    private var lastKey = ""
-    private var lastAt = 0L
+    private val shown = LinkedHashMap<String, PaymentDetect.Shown>()
     private var loaded = false
     private val recent = ArrayList<PaymentDetect.Seen>()
     private val answered = HashSet<String>()
@@ -36,16 +35,22 @@ object PaymentInbox {
     fun append(c: Context, o: JSONObject) {
         val f = file(c)
         f.appendText(o.toString() + "\n")
-        if (f.length() > MAX_BYTES) f.writeText(f.readLines().takeLast(KEEP_LINES).joinToString("\n") + "\n")
+        if (f.length() > MAX_BYTES) {
+            // written next to it and swapped in, so the app never reads half a file
+            val t = File(c.filesDir, "$NAME.tmp")
+            t.writeText(f.readLines().takeLast(KEEP_LINES).joinToString("\n") + "\n")
+            t.renameTo(f)
+        }
     }
 
-    /** Apps often post the same notification twice (an update). True when this exact one was just seen. */
+    /** True when this exact notification was already handled (see PaymentDetect.isRepeat). */
     @Synchronized
-    fun seenJustNow(key: String, now: Long): Boolean {
-        val same = key == lastKey && now - lastAt < 120_000
-        lastKey = key
-        lastAt = now
-        return same
+    fun isRepeat(key: String, now: Long, stamp: Long): Boolean {
+        val last = shown.remove(key)
+        val again = PaymentDetect.isRepeat(last, now, stamp)
+        shown[key] = PaymentDetect.Shown(if (again) last!!.at else now, stamp)
+        while (shown.size > 40) shown.remove(shown.keys.first())
+        return again
     }
 
     /** After the app process restarts, rebuild what was recently seen from the end of the file. */
@@ -60,6 +65,10 @@ object PaymentInbox {
                 when (j.optString("k")) {
                     "pay" -> recent.add(PaymentDetect.Seen(j.optString("id"), j.optLong("t"), j.optString("app"), j.optString("kind"), j.optInt("cents"), j.optString("shop").ifEmpty { null }, j.optString("card").ifEmpty { null }))
                     "act" -> answered.add(j.optString("id"))
+                    "merge" -> {
+                        val at = recent.indexOfFirst { it.id == j.optString("id") }
+                        if (at >= 0) recent[at] = recent[at].let { it.copy(shop = it.shop ?: j.optString("shop").ifEmpty { null }, card = it.card ?: j.optString("card").ifEmpty { null }, merged = it.merged + j.optString("app")) }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -158,7 +167,9 @@ class PaymentListener : NotificationListenerService() {
         } catch (e: Exception) {
             // without it, a payment made while locked waits for the banner or Later
         }
+        Health.connected(this, true)
         PaymentForce.scheduleEvening(this)
+        PaymentForce.restore(this) // a restart clears alarms: Later still comes back
     }
 
     override fun onListenerDisconnected() {
@@ -166,11 +177,18 @@ class PaymentListener : NotificationListenerService() {
             try { unregisterReceiver(unlock) } catch (e: Exception) {}
             listening = false
         }
+        Health.connected(this, false)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24) requestRebind(android.content.ComponentName(this, PaymentListener::class.java))
+        } catch (e: Exception) {
+            // Android reconnects it by itself later
+        }
         super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         try {
+            Health.alive(this)
             if (sbn != null) handle(sbn)
         } catch (e: Exception) {
             // never let a strange notification crash the listener
@@ -193,7 +211,7 @@ class PaymentListener : NotificationListenerService() {
         val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim() ?: ""
         if (title.isEmpty() && text.isEmpty()) return
         val now = System.currentTimeMillis()
-        if (PaymentInbox.seenJustNow(sbn.key + "|" + title + "|" + text, now)) return
+        if (PaymentInbox.isRepeat(sbn.key + "|" + title + "|" + text, now, n.`when`)) return
 
         val hit = PaymentDetect.read(source, title, text)
         if (hit == null) {
@@ -208,7 +226,7 @@ class PaymentListener : NotificationListenerService() {
         }
 
         // The same purchase reported by a second app: one payment, not two.
-        val earlier = PaymentDetect.mergeTarget(PaymentInbox.recent(this), source.name, hit.cents, now)
+        val earlier = PaymentDetect.mergeTarget(PaymentInbox.recent(this), source.name, source.kind, hit.cents, now)
         if (earlier != null) {
             PaymentInbox.append(this, JSONObject().apply {
                 put("k", "merge"); put("id", earlier.id); put("t", now); put("app", source.name)
@@ -216,10 +234,9 @@ class PaymentListener : NotificationListenerService() {
                 hit.card?.let { put("card", it) }
             })
             val better = earlier.copy(shop = earlier.shop ?: hit.shop, card = earlier.card ?: hit.card, kind = if (earlier.card == null && hit.card != null) "card" else earlier.kind)
-            if (better != earlier) {
-                PaymentInbox.remember(this, better)
-                if (!PaymentInbox.isAnswered(this, earlier.id)) PaymentPrompt.show(this, better, quiet = true)
-            }
+            PaymentInbox.remember(this, better.copy(merged = earlier.merged + source.name))
+            // new details on the banner, unless it was answered or the card is already up
+            if (better != earlier && !PaymentInbox.isAnswered(this, earlier.id) && !PaymentForce.isShown(earlier.id)) PaymentPrompt.show(this, better, quiet = true)
             return
         }
 
@@ -238,6 +255,28 @@ class PaymentListener : NotificationListenerService() {
     }
 }
 
+/** Is the listener alive? Shown in Settings > Detect payments, so a silent stop does not go unnoticed. */
+object Health {
+    private var savedAt = 0L
+
+    private fun prefs(c: Context) = c.getSharedPreferences("cukup_listener", Context.MODE_PRIVATE)
+
+    fun connected(c: Context, on: Boolean) {
+        val now = System.currentTimeMillis()
+        prefs(c).edit().putBoolean("on", on).putLong(if (on) "at" else "lost", now).apply()
+    }
+
+    /** Any notification at all reached us: written down at most once a minute. */
+    fun alive(c: Context) {
+        val now = System.currentTimeMillis()
+        if (now - savedAt < 60_000) return
+        savedAt = now
+        prefs(c).edit().putBoolean("on", true).putLong("at", now).apply()
+    }
+
+    fun read(c: Context): Map<String, Any> = prefs(c).let { mapOf("on" to it.getBoolean("on", false), "at" to it.getLong("at", 0L)) }
+}
+
 /**
  * The banner that drops from the top of the screen: "RM 28.00 · Weng Hoe Auto" with the guessed category and how it
  * was paid, and Save / Delete. Nothing is recorded until Save. Tapping the banner opens the Confirm sheet in the app.
@@ -252,7 +291,8 @@ object PaymentPrompt {
 
     fun notifId(id: String) = 7000 + (id.hashCode() and 0xfffff)
 
-    fun show(c: Context, s: PaymentDetect.Seen, quiet: Boolean) {
+    /** [loud]: drop down even though the full-screen card should have opened (it did not). */
+    fun show(c: Context, s: PaymentDetect.Seen, quiet: Boolean, loud: Boolean = false) {
         if (android.os.Build.VERSION.SDK_INT < 26) return
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.deleteNotificationChannel(OLD_CHANNEL)
@@ -262,7 +302,7 @@ object PaymentPrompt {
         nm.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, "Detected payments (quiet)", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Used while Ask right after I pay is on: the full-screen card asks, so this waits quietly in the shade"
         })
-        val quietly = PaymentForce.willOpen(c)
+        val quietly = !loud && PaymentForce.willOpen(c)
         val ctx = DetectCtx.load(c)
         val pay = PaymentDetect.payType(s.kind, s.card, ctx.cards)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

@@ -96,7 +96,12 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
       ),
     );
     if (ok != true) return;
-    await _run((api) => api.deleteCategory(cat.id), done: '${cat.name} deleted. Its entries are now in $to.');
+    final db = ref.read(dbProvider);
+    final fallback = (await db.getCategories()).where((c) => c.name == to).firstOrNull;
+    await _run((api) async {
+      await api.deleteCategory(cat.id);
+      if (fallback != null) await db.moveRules(cat.id, fallback.id); // its shops go to the same place as its entries
+    }, done: '${cat.name} deleted. Its entries are now in $to.');
     ref.read(syncProvider.notifier).run(); // brings the moved entries down
   }
 

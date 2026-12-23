@@ -58,9 +58,10 @@ String monthName(String month) {
   return '${names[int.parse(month.substring(5, 7)) - 1]} ${month.substring(0, 4)}';
 }
 
+/// [caps] maps a week's Monday to the cap it had; weeks without one use [capCents].
 /// Sums up [month] from all entries. [capCents] is the weekly cap, [sweeps] maps a week's Monday to cents set aside,
 /// and [today] keeps a week that has not finished yet out of the under-the-cap count.
-MonthReview reviewMonth(List<Txn> txns, String month, {required int capCents, required String today, Map<String, int> sweeps = const {}}) {
+MonthReview reviewMonth(List<Txn> txns, String month, {required int capCents, required String today, Map<String, int> sweeps = const {}, Map<String, int> caps = const {}}) {
   final prev = _prevMonth(month);
   var spent = 0, prevSpent = 0, income = 0, outside = 0, entries = 0;
   final byCat = <int, int>{};
@@ -92,7 +93,8 @@ MonthReview reviewMonth(List<Txn> txns, String month, {required int capCents, re
     swept += sweeps[monday] ?? 0;
     if (sunday.compareTo(today) >= 0) continue; // still running
     counted++;
-    if (capCents > 0 && (capByWeek[monday] ?? 0) <= capCents) under++;
+    final cap = caps[monday] ?? capCents;
+    if (cap > 0 && (capByWeek[monday] ?? 0) <= cap) under++;
   }
 
   final top = [for (final e in byCat.entries) (categoryId: e.key, cents: e.value)]..sort((a, b) => b.cents.compareTo(a.cents));

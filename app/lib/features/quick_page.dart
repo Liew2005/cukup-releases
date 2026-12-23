@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/format.dart';
 import '../core/ledger.dart';
+import '../core/push_body.dart' show maxCents;
 import '../core/quick.dart' show applyKey;
 import '../core/split_bill.dart';
 import '../core/time.dart';
@@ -19,6 +20,7 @@ import 'category_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
 import 'friend_picker.dart';
+import 'once.dart';
 import 'payment_picker.dart';
 
 /// The key under which the method last used at a shop is remembered (synced with the other settings).
@@ -32,7 +34,7 @@ class QuickPage extends ConsumerStatefulWidget {
   ConsumerState<QuickPage> createState() => _QuickPageState();
 }
 
-class _QuickPageState extends ConsumerState<QuickPage> {
+class _QuickPageState extends ConsumerState<QuickPage> with Once {
   String _amount = '';
   final _name = TextEditingController();
   final _note = TextEditingController();
@@ -86,17 +88,23 @@ class _QuickPageState extends ConsumerState<QuickPage> {
   /// Even split of the bill: you and the friends who came. A treat puts it all on you.
   Map<String, int> _split(int cents) => _friends.isEmpty ? {me: cents} : splitTotals([Slot(cents, {me, ..._friends}, treat: _treat)], cents);
 
-  Future<void> _save(List<Cat> cats, PayMethod fallbackMethod) async {
+  Future<void> _save(List<Cat> cats, PayMethod fallbackMethod) => once(() => _saveNow(cats, fallbackMethod), failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  Future<void> _saveNow(List<Cat> cats, PayMethod fallbackMethod) async {
     final bill = parseCents(_amount);
     final cents = bill == null ? null : (_split(bill)[me] ?? 0); // only your share is your spending
     final name = _name.text.trim();
     final note = _note.text.trim();
     if (cents == null || cents <= 0) return setState(() => _error = 'Key in an amount first.');
+    if (bill! > maxCents) return setState(() => _error = 'That amount is too large.');
     if (name.isEmpty) return setState(() => _error = 'Where did you spend it?');
     final db = ref.read(dbProvider);
     final spendCats = cats.where((c) => c.kind == 'spend');
     var catId = _catId ?? await db.getRule(name);
-    catId ??= spendCats.firstOrNull?.id;
+    if (!spendCats.any((c) => c.id == catId)) catId = spendCats.firstOrNull?.id; // deleted since: use the one shown as picked
     if (catId == null) return setState(() => _error = 'Categories have not loaded yet. Open Home once while online.');
     final method = _method ?? fallbackMethod.name;
     final type = _method == null ? fallbackMethod.type : _payType;
@@ -111,7 +119,8 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     }
     final now = nowIso();
     final txnId = const Uuid().v4();
-    final spot = await _spot.take();
+    final spot = _spot.now;
+    final sync = ref.read(syncProvider.notifier);
     final catName = cats.where((c) => c.id == catId).firstOrNull?.name;
     await db.saveTxn(
       TxnsCompanion.insert(
@@ -137,13 +146,14 @@ class _QuickPageState extends ConsumerState<QuickPage> {
     await db.learnRule(name, catId);
     await db.setKv(payMethodKey(name), method);
     if (_splitting && _friends.isNotEmpty) {
-      final split = _split(bill!);
+      final split = _split(bill);
       await ref.read(ledgerProvider.notifier).saveSplit(txnId, {'att': _friends.toList(), 'treatAll': _treat, 'lines': const []}, [
         for (final f in _friends)
           if ((split[f] ?? 0) > 0) Debt(id: const Uuid().v4(), friendId: f, date: todayKL(), title: note.isEmpty ? name : '$name · $note', cents: split[f]!, items: const ['even split'], txnId: txnId),
       ]);
     }
-    ref.read(syncProvider.notifier).run();
+    sync.run();
+    if (spot == null) _spot.addLater(db, txnId, sync.run); // Save does not wait for the location
     if (mounted) context.pop();
   }
 

@@ -67,10 +67,50 @@ class PaymentDetectTest {
     fun samePurchaseFromTwoAppsIsOnePayment() {
         val t = 1_000_000_000L
         val seen = listOf(Seen("a", t, "AmBank", "bank", 2800, null, null))
-        assertEquals("a", PaymentDetect.mergeTarget(seen, "Google Wallet", 2800, t + 60_000)?.id) // other app, same amount, a minute later
-        assertNull(PaymentDetect.mergeTarget(seen, "AmBank", 2800, t + 60_000)) // same app twice is two payments
-        assertNull(PaymentDetect.mergeTarget(seen, "Google Wallet", 2900, t + 60_000)) // different amount
-        assertNull(PaymentDetect.mergeTarget(seen, "Google Wallet", 2800, t + 31 * 60_000)) // too long after
+        assertEquals("a", PaymentDetect.mergeTarget(seen, "Google Wallet", "card", 2800, t + 60_000)?.id) // other app, same amount, a minute later
+        assertNull(PaymentDetect.mergeTarget(seen, "AmBank", "bank", 2800, t + 60_000)) // same app twice is two payments
+        assertNull(PaymentDetect.mergeTarget(seen, "Google Wallet", "card", 2900, t + 60_000)) // different amount
+        assertNull(PaymentDetect.mergeTarget(seen, "Google Wallet", "card", 2800, t + 6 * 60_000)) // too long after
+    }
+
+    @Test
+    fun twoWalletsOrTwoBanksAreTwoPayments() {
+        val t = 1_000_000_000L
+        val tng = Seen("a", t, "TNG eWallet", "wallet", 500, null, null)
+        assertNull(PaymentDetect.mergeTarget(listOf(tng), "Grab", "wallet", 500, t + 60_000))
+        assertNull(PaymentDetect.mergeTarget(listOf(Seen("b", t, "CIMB", "bank", 500, null, null)), "UOB", "bank", 500, t + 60_000))
+        assertEquals("a", PaymentDetect.mergeTarget(listOf(tng), "CIMB", "bank", 500, t + 60_000)?.id)
+        assertNull(PaymentDetect.mergeTarget(listOf(tng.copy(merged = setOf("CIMB"))), "CIMB", "bank", 500, t + 60_000)) // CIMB already reported that one: this is another
+    }
+
+    @Test
+    fun clearWordingWinsOverPointsAndVouchers() {
+        assertEquals(1200, PaymentDetect.read(wallet, "Payment", "You paid RM 12.00 to Tealive. You earned 12 points!")?.cents)
+        assertEquals(2550, PaymentDetect.read(wallet, "ShopeePay", "RM25.50 was paid to KFC with a RM5 voucher")?.cents)
+        assertEquals(500, PaymentDetect.read(bank, "Alert", "Balance RM100.00. You paid RM5.00 to Mixue")?.cents) // not the balance
+        assertEquals(990, PaymentDetect.read(wallet, "TNG", "Payment of RM9.90 to 99 Speedmart successful. Claim your reward")?.cents)
+    }
+
+    @Test
+    fun advertsBillsAndRunningTotalsAreStillIgnored() {
+        // both from the phone, 23 December 2026
+        assertNull(PaymentDetect.read(Source("Grab", "wallet"), "Activate PayLater by Grab now!", "Ready for your next getaway? Enjoy up to 10% OFF exclusive deals from Agoda, Klook, Traveloka and more!"))
+        assertNull(PaymentDetect.read(Source("ShopeePay", "wallet"), "SPayLater: Ready for the 25th Payday Sale? Make sure you're all set to shop with SPayLater!", "Your SPayLater bill of RM1,444.45 is due on 01-01-2027"))
+        assertNull(PaymentDetect.read(wallet, "Rewards", "Get RM 5 cashback when you've paid RM 50 at KFC"))
+        assertNull(PaymentDetect.read(bank, "Card", "You have spent RM200.00 of your RM500.00 limit"))
+        assertNull(PaymentDetect.read(bank, "Reminder", "Your payment of RM80.00 is due tomorrow"))
+        assertNull(PaymentDetect.read(bank, "Declined", "You paid RM 12.00 to KFC: payment declined"))
+    }
+
+    @Test
+    fun theSameNotificationAgainIsNotANewPayment() {
+        val first = PaymentDetect.Shown(1_000_000L, 999_000L)
+        assertEquals(false, PaymentDetect.isRepeat(null, 1_000_000L, 999_000L))
+        assertEquals(true, PaymentDetect.isRepeat(first, 1_000_000L + 3 * 3600_000L, 999_000L)) // brought back hours later: same stamp
+        assertEquals(true, PaymentDetect.isRepeat(first, 1_004_000L, 1_003_000L)) // posted twice at once
+        assertEquals(false, PaymentDetect.isRepeat(first, 1_060_000L, 1_059_000L)) // same shop, same price, a minute later: a second payment
+        assertEquals(true, PaymentDetect.isRepeat(PaymentDetect.Shown(1_000_000L, 0L), 1_060_000L, 0L)) // no stamp: judged by time
+        assertEquals(false, PaymentDetect.isRepeat(PaymentDetect.Shown(1_000_000L, 0L), 1_130_000L, 0L))
     }
 
     @Test

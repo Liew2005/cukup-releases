@@ -1,41 +1,12 @@
 import { Hono } from 'hono';
 import { HttpError, type AppEnv } from '../types';
-import { ID_RE, bad, isInt, isValidDate, normIso, normalizeMerchant, oneOf, optStr, readJson, reqStr } from '../util';
+import { ID_RE, bad, isInt, isValidDate, normIso, oneOf, optStr, readJson, reqStr } from '../util';
 
-export const rules = new Hono<AppEnv>();
+
 export const bills = new Hono<AppEnv>();
 export const settings = new Hono<AppEnv>();
 export const recurring = new Hono<AppEnv>();
 
-rules.get('/', async (c) => {
-  const res = await c.env.DB
-    .prepare(
-      `SELECT r.merchant_key, r.category_id, c.name AS category_name, r.hits, r.updated_at
-       FROM merchant_rules r JOIN categories c ON c.id = r.category_id ORDER BY r.hits DESC, r.merchant_key`,
-    )
-    .all();
-  return c.json({ rules: res.results });
-});
-
-rules.put('/:merchant_key', async (c) => {
-  const key = normalizeMerchant(c.req.param('merchant_key'));
-  if (key.length < 1 || key.length > 120) throw bad('merchant_key must be 1 to 120 characters');
-  const body = await readJson(c);
-  if (!isInt(body.category_id, 1, 1_000_000)) throw bad('category_id must be a number');
-  const cat = await c.env.DB.prepare('SELECT kind FROM categories WHERE id = ?').bind(body.category_id).first<{ kind: string }>();
-  if (!cat) throw bad('category_id does not exist');
-  if (cat.kind !== 'spend') throw bad('rules only apply to spending categories');
-  await c.env.DB
-    .prepare(
-      `INSERT INTO merchant_rules (merchant_key, category_id) VALUES (?, ?)
-       ON CONFLICT(merchant_key) DO UPDATE SET category_id = excluded.category_id,
-         hits = merchant_rules.hits + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
-    )
-    .bind(key, body.category_id)
-    .run();
-  const row = await c.env.DB.prepare('SELECT * FROM merchant_rules WHERE merchant_key = ?').bind(key).first();
-  return c.json({ rule: row });
-});
 
 bills.get('/', async (c) => {
   const res = await c.env.DB.prepare('SELECT * FROM bills ORDER BY due_date, id').all();

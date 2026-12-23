@@ -25,6 +25,29 @@ class Friend {
   return (friends: friends, totalCents: myShareCents + owed);
 }
 
+/// A person in an old split who is no longer in Friends keeps their part under this mark: it is not yours, and nobody owes
+/// it. Dropping them instead would push their share onto you and change spending that was already settled.
+const gonePrefix = 'gone:';
+bool isGone(String personId) => personId.startsWith(gonePrefix);
+
+/// [split] with everyone that [known] does not recognise marked as gone. Yourself ("me") always stays.
+Map<String, dynamic> markGone(Map<String, dynamic> split, bool Function(String id) known) {
+  String mark(Object? id) => id == 'me' || isGone('$id') || known('$id') ? '$id' : '$gonePrefix$id';
+  return {
+    ...split,
+    'att': [for (final a in split['att'] as List<dynamic>? ?? const []) mark(a)],
+    'lines': [
+      for (final l in split['lines'] as List<dynamic>? ?? const [])
+        {
+          ...(l as Map<String, dynamic>),
+          'p': [
+            for (final unit in l['p'] as List<dynamic>? ?? const []) [for (final p in unit as List<dynamic>) mark(p)],
+          ],
+        },
+    ],
+  };
+}
+
 class Debt {
   Debt({required this.id, required this.friendId, required this.date, required this.title, required this.cents, this.items = const [], this.txnId});
   final String id;

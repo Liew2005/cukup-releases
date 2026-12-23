@@ -14,7 +14,13 @@ Errors look like `{ "error": "code", "message": "Human readable text" }`.
 | GET | `/auth/config` | Tells the login screen whether to ask for a two-factor code. |
 | POST | `/auth/login` | Body `{ "password": "...", "code": "123456" }` (code only when 2FA is on). Returns `{ token, expires_in }`. |
 
-Login is rate limited to 5 failures per IP per 15 minutes (`429 too_many_attempts`). The error never says whether the password or the code was wrong. Tokens are HS256 JWTs valid for 30 days.
+Login is rate limited to 5 failures per IP per 15 minutes, and 60 in all (`429 too_many_attempts`). The error never says whether the password or the code was wrong. Tokens are HS256 JWTs valid for 30 days. Once a token is over 7 days old, answers carry a fresh one in the `X-New-Token` header, so regular use keeps a phone signed in.
+
+## Sync
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/sync` | Everything a phone fetches, in one answer: categories, payment methods, settings, entries, bills, repeating items, ledger and app state. `updated_since` limits entries to newer ones. `ledger_at` is the ledger copy the phone has; when it is still the newest, the document is left out and `same` is true. |
 
 ## Transactions
 
@@ -27,12 +33,6 @@ Login is rate limited to 5 failures per IP per 15 minutes (`429 too_many_attempt
 
 Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`income`), `receipt_total_cents`, `tax_cents`, `category_id`, `payment_type` (`cash`, `debit`, `credit_card`, `spaylater`, `ewallet`), `payment_method` (the method's name, optional), `counts_toward_cap`, `note` (shown as the description), `source` (`scan`, `manual`, `quick`, `import`, `recurring`), `reference`, `confidence`, `lat` and `lng` (where the phone was, optional), `place` (its readable name, optional), and up to 100 `items` of `{ id, name, price_cents, included }`. Amounts are capped at RM 1,000,000.
 
-## Summaries
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/summary/week?date=YYYY-MM-DD` | The week containing the date: cap, spent, left, over-cap amount, days left, even daily pace and a safe per-day figure. |
-| GET | `/summary/month?month=YYYY-MM` | Totals for a month. |
 
 ## Reference data
 
@@ -51,7 +51,7 @@ Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`inco
 | POST | `/payment-methods` | Body `{ name, type }`. `type` is `cash`, `debit`, `ewallet`, `credit_card` or `spaylater`. Names are unique (case-insensitive), up to 40 methods. |
 | PUT | `/payment-methods/:id` | Rename, change type or reorder (`sort_order`). |
 | DELETE | `/payment-methods/:id` | Removes it from the list. Entries keep the name they were saved with. The last method cannot be deleted. |
-| GET, PUT | `/rules`, `/rules/:merchant_key` | Learned merchant to category rules. |
+
 | GET, PUT, DELETE | `/bills`, `/bills/:id` | Bills such as SPayLater. |
 | GET, PUT, DELETE | `/recurring`, `/recurring/:id` | Repeating income and spending. |
 | GET, PUT | `/settings`, `/settings/:key` | Weekly cap, reminder times and similar settings. |
@@ -87,4 +87,5 @@ Signed-in only. Builds are kept in a private GitHub repo and passed through the 
 | GET | `/transactions/:id/receipt` | The entry's receipt photo as `image/jpeg`, or 404 when it has none. |
 | PUT | `/transactions/:id/receipt` | Body is the JPEG itself (`Content-Type: image/jpeg`, under 1 MB). The entry must exist. Replaces any earlier photo. |
 | DELETE | `/transactions/:id/receipt` | Removes the photo. |
+| GET | `/photos/usage` | How much of the photo database is used. |
 | GET | `/export.csv` | All entries as CSV. Cells that start with `=`, `+`, `-` or `@` are prefixed to prevent spreadsheet formula injection. |

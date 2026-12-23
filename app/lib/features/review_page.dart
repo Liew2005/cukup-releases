@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/format.dart';
 import '../core/ledger.dart';
+import '../core/push_body.dart' show maxCents;
 import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
@@ -22,6 +23,8 @@ import 'dup_dialog.dart';
 import 'friend_picker.dart';
 import 'category_picker.dart';
 import 'payment_picker.dart';
+import 'once.dart';
+import 'scan_page.dart' show leaveForced;
 import '../core/pay_types.dart';
 import 'cap_switch.dart';
 
@@ -97,7 +100,10 @@ List<_Row> _expand(List<_Line> lines, String Function() newId) {
 /// Check what was read from a receipt, untick items that are not yours, and save your share.
 /// Also used to edit a saved receipt that has items (pass [editId]).
 class ReviewPage extends ConsumerStatefulWidget {
-  const ReviewPage({super.key, this.parsed, this.editId, this.detectionId});
+  const ReviewPage({super.key, this.parsed, this.editId, this.detectionId, this.forced = false});
+
+  /// Came from the card that opened by itself: when done, go on to the next payment or back to the app you were using.
+  final bool forced;
 
   /// Split bill from a detected payment: what you paid becomes the bill, saved as that payment.
   final String? detectionId;
@@ -107,7 +113,7 @@ class ReviewPage extends ConsumerStatefulWidget {
   ConsumerState<ReviewPage> createState() => _ReviewPageState();
 }
 
-class _ReviewPageState extends ConsumerState<ReviewPage> {
+class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
   final _merchant = TextEditingController();
   final _note = TextEditingController();
   String? _method; // the payment method's name; null shows the type
@@ -120,6 +126,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   int _total = 0;
   int _service = 0; // service charge, usually 10%
   int _sst = 0; // SST / service tax, usually 6%
+  int _discount = 0; // zero or less. Not an item: the total already includes it, so everyone's share shrinks in proportion
   String _sstLabel = 'SST / service tax';
   int get _tax => _service + _sst;
   int? _categoryId;
@@ -134,6 +141,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   SpotGrab? _spot; // where you are, for a new entry
   Detected? _det; // the detected payment this bill is being split from
   bool _photoKept = false;
+  bool _missing = false; // the payment to split could not be found: saving would make a second, separate entry
+  bool _answered = false; // ...because it was saved or deleted already
 
   @override
   void initState() {
@@ -160,12 +169,13 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         _payment = t.paymentType;
         _capOverride = t.paymentType == 'spaylater' ? null : t.countsTowardCap;
         _confidence = t.confidence;
-        _lines.addAll(items.map((i) => _Line(i.id, i.name, 1, i.priceCents, i.included ? 1 : 0)));
+        _lines.addAll(items.where((i) => i.priceCents >= 0).map((i) => _Line(i.id, i.name, 1, i.priceCents, i.included ? 1 : 0)));
+        _discount = items.where((i) => i.priceCents < 0).fold<int>(0, (s, i) => s + i.priceCents);
         _total = t.receiptTotalCents ?? t.amountCents;
         final ledger = await loadLedger(db);
         final cfg = ledger.splits[t.id]; // a bill shared with friends: bring back who had what
         if (cfg != null) {
-          _restoreSplit(cfg);
+          _restoreSplit(markGone(cfg, (id) => ledger.friend(id) != null)); // friends deleted before this version too
         } else if (_lines.isEmpty) {
           final owed = ledger.debts.where((d) => d.txnId == t.id).toList();
           if (owed.isNotEmpty) {
@@ -174,6 +184,9 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             _total = s.totalCents;
           }
         }
+        // Discounts are not stored as rows: what the items and tax come to above the receipt is the discount.
+        final over = _itemsSum + _tax + _discount - _total;
+        if (_lines.isNotEmpty && over > 10) _discount -= over;
       }
     } else if (p != null) {
       _merchant.text = p.merchant ?? '';
@@ -192,13 +205,19 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       _reference = p.reference;
       _isImport = p.isImport;
       _hints = p.hints();
-      _lines.addAll(p.items.map((i) => i.qty > 1 ? _Line(_uuid.v4(), i.name, i.qty, i.unitCents, i.qty) : _Line(_uuid.v4(), i.name, 1, i.priceCents, 1)));
-      _total = p.totalCents ?? (_lines.fold<int>(0, (s, l) => s + l.total) + _tax + p.roundingCents);
+      _lines.addAll(p.items.where((i) => i.priceCents >= 0).map((i) => i.qty > 1 ? _Line(_uuid.v4(), i.name, i.qty, i.unitCents, i.qty) : _Line(_uuid.v4(), i.name, 1, i.priceCents, 1)));
+      _discount = p.items.where((i) => i.priceCents < 0).fold<int>(0, (s, i) => s + i.priceCents);
+      _total = p.totalCents ?? (_itemsSum + _tax + _discount + p.roundingCents);
+      if (_total < 0) _total = 0;
     }
     if (widget.detectionId != null) {
       final dc = ref.read(detectedProvider.notifier);
-      final d = ref.read(detectedProvider).where((x) => x.id == widget.detectionId).firstOrNull;
-      if (d != null) {
+      final d = await dc.find(widget.detectionId!);
+      if (!mounted) return;
+      if (d == null) {
+        _missing = true;
+        _answered = await dc.isAnswered(widget.detectionId!);
+      } else {
         _det = d;
         if (_merchant.text.trim().isEmpty) _merchant.text = d.merchant;
         _date = d.date;
@@ -249,6 +268,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     return {
       'att': _attendees.toList(),
       'treatAll': _treatAll,
+      if (_discount != 0) 'd': _discount,
       'lines': [
         for (final l in _lines)
           {
@@ -268,9 +288,14 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     final saved = cfg['lines'] as List<dynamic>? ?? const [];
     if (saved.isEmpty) return;
     _lines.clear();
+    _discount = cfg['d'] as int? ?? 0;
     for (final raw in saved) {
       final m = raw as Map<String, dynamic>;
       final qty = (m['q'] as int).clamp(1, 999);
+      if ((m['u'] as int) < 0) {
+        _discount += qty * (m['u'] as int); // older splits kept a discount as an item
+        continue;
+      }
       final l = _Line(_uuid.v4(), m['n'] as String, qty, m['u'] as int, 0);
       final people = (m['p'] as List<dynamic>? ?? const []).map((s) => {for (final x in (s as List<dynamic>)) '$x'}).toList();
       final treat = (m['t'] as List<dynamic>? ?? const []).map((x) => x == true).toList();
@@ -296,6 +321,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     final split = _split;
     final out = <Debt>[];
     for (final fid in _attendees) {
+      if (isGone(fid)) continue;
       final owed = split[fid] ?? 0;
       if (owed <= 0) continue;
       final counts = <String, int>{};
@@ -322,7 +348,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
 
   int get _itemsSum => _lines.fold<int>(0, (s, l) => s + l.total);
 
-  void _resetTotal() => _total = _itemsSum + _service + _sst;
+  void _resetTotal() => _total = (_itemsSum + _service + _sst + _discount).clamp(0, maxCents);
 
   Future<int?> _askMoney(String title, int current) {
     final c = TextEditingController(text: current == 0 ? '' : (current / 100).toStringAsFixed(2));
@@ -382,6 +408,11 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       if (v == null || n.isEmpty) return;
       final cents = neg ? -v : v;
       final qty = (int.tryParse(qtyC.text.trim()) ?? 1).clamp(1, 999);
+      if (cents < 0) {
+        _discount += qty * cents; // a minus price is a discount on the whole bill
+        if (line != null) _lines.remove(line);
+        return;
+      }
       if (line == null) {
         _lines.add(_Line(_uuid.v4(), n, qty, cents, qty));
       } else {
@@ -406,13 +437,23 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     if (picked != null) setState(() => _date = ymd(picked));
   }
 
-  Future<void> _save(List<Cat> cats) async {
+  Future<void> _save(List<Cat> cats) => once(() => _saveNow(cats), failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  void _close() => widget.forced ? leaveForced(context, ref, widget.detectionId!) : context.pop();
+
+  Future<void> _saveNow(List<Cat> cats) async {
     final merchant = _merchant.text.trim();
-    final catId = _categoryId ?? cats.where((c) => c.kind == 'spend').firstOrNull?.id;
+    final spend = cats.where((c) => c.kind == 'spend');
+    final catId = spend.any((c) => c.id == _categoryId) ? _categoryId : spend.firstOrNull?.id; // a remembered one may have been deleted since
     final share = _share;
     String? err;
     if (merchant.isEmpty) {
       err = 'Where was this? Add the shop name.';
+    } else if (_total > maxCents) {
+      err = 'That total is too large.';
     } else if (share <= 0 && !(widget.editId == null && _attendees.any((f) => (_split[f] ?? 0) > 0))) {
       // (a saved receipt always needs some share of yours; a brand new bill your friends fully cover is saved as debts only)
       err = _lines.isEmpty ? 'Set the total above zero.' : 'Tick at least one item that is yours.';
@@ -433,6 +474,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       await ref.read(ledgerProvider.notifier).addDebts(_debts(null, merchant));
       if (_det != null) await ref.read(detectedProvider.notifier).finishElsewhere(_det!);
       if (!mounted) return;
+      if (widget.forced) return leaveForced(context, ref, widget.detectionId!);
       final messenger = ScaffoldMessenger.of(context);
       context.go('/');
       messenger
@@ -446,8 +488,11 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     }
     final now = nowIso();
     final id = _existing?.id ?? _det?.txnId ?? _uuid.v4(); // a detected payment keeps its fixed id, so it is never logged twice
-    final spot = _existing == null ? await _spot?.take() : null;
-    await ref.read(dbProvider).saveTxn(
+    final grab = _existing == null && _det == null ? _spot : null;
+    final spot = grab?.now;
+    final db = ref.read(dbProvider);
+    final sync = ref.read(syncProvider.notifier);
+    await db.saveTxn(
           TxnsCompanion.insert(
             id: id,
             spentAt: _date,
@@ -466,8 +511,9 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             source: Value(_existing?.source ?? (_isImport ? 'import' : 'scan')),
             reference: Value(_existing?.reference ?? _reference),
             confidence: Value(_confidence),
-            lat: Value(_existing?.lat ?? spot?.lat),
-            lng: Value(_existing?.lng ?? spot?.lng),
+            // a detected payment uses where it was paid, not where the phone is now; one that arrives later is added then
+            lat: Value(_existing?.lat ?? (_det != null ? _det!.lat : spot?.lat)),
+            lng: Value(_existing?.lng ?? (_det != null ? _det!.lng : spot?.lng)),
             place: Value(_existing?.place),
           ),
           [for (final r in _rows) TxnItemsCompanion.insert(id: r.id, txnId: id, name: r.name, priceCents: r.price, included: Value(r.included))],
@@ -480,8 +526,10 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     await ref.read(dbProvider).learnRule(merchant, catId);
     await ref.read(ledgerProvider.notifier).saveSplit(id, _splitConfig(), _debts(id, merchant)); // new or edited: friends' shares follow the receipt
     if (_det != null) await ref.read(detectedProvider.notifier).finishElsewhere(_det!);
-    ref.read(syncProvider.notifier).run();
+    sync.run();
+    if (spot == null) grab?.addLater(db, id, sync.run); // Save does not wait for the location
     if (!mounted) return;
+    if (widget.forced) return leaveForced(context, ref, widget.detectionId!);
     final messenger = ScaffoldMessenger.of(context);
     if (widget.editId != null) {
       context.pop();
@@ -497,24 +545,43 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   Widget build(BuildContext context) {
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
     final spendCats = {for (final c in cats.where((c) => c.kind == 'spend')) c.id: c.name};
-    final selectedCat = _categoryId ?? spendCats.keys.firstOrNull;
+    final selectedCat = spendCats.containsKey(_categoryId) ? _categoryId : spendCats.keys.firstOrNull;
     final share = _share;
     final itemsSum = _itemsSum;
     final partial = _attendees.isNotEmpty || (_lines.isNotEmpty && _lines.any((l) => l.mine < l.qty));
     final ledger = ref.watch(ledgerProvider);
     final split = _split;
     const canSplit = true; // friends can be added to a saved receipt too; what they owe is redone when you save
-    final gap = itemsSum + _tax - _total; // how far the items and charges are from the receipt total
+    final gap = itemsSum + _tax + _discount - _total; // how far the items and charges are from the receipt total
     final mismatch = _lines.isNotEmpty && gap.abs() > 10;
 
     if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator(color: Brand.forest)));
     if (widget.editId != null && _existing == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('This entry is gone.')));
 
+    if (_missing) {
+      return Scaffold(
+        appBar: AppBar(leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: _close)),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_answered ? 'Already dealt with' : 'Could not find this payment', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(_answered ? 'This payment was saved or deleted earlier. Open it in Activity to split it.' : 'If it came through, it waits on Home under Did you pay these?', style: const TextStyle(color: Brand.muted)),
+          ]),
+        ),
+      );
+    }
+
     final notes = <String>[..._hints, if (_via == 'offline') 'Read on your phone without the server. Double-check the numbers.'];
 
-    return Scaffold(
+    return PopScope(
+      canPop: !widget.forced,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => context.pop()),
+        leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: _close),
         title: Text(widget.editId != null ? 'Edit receipt' : 'Check and save', style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: SafeArea(
@@ -544,6 +611,17 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 if (_isImport) TextButton(onPressed: _creditFriend, child: const Text('A friend paid me', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w600))),
               ]),
               FriendChips(selected: _attendees, onChanged: _setAttendees),
+              for (final g in _attendees.where(isGone))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: InputChip(
+                    label: const Text('No longer in Friends'),
+                    tooltip: 'Their share is not yours and nobody owes it. Remove it to split the bill again without them.',
+                    onDeleted: () => _setAttendees({..._attendees}..remove(g)),
+                    backgroundColor: Brand.card,
+                    side: const BorderSide(color: Brand.line),
+                  ),
+                ),
               if (_attendees.isNotEmpty && _lines.isEmpty)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -615,10 +693,11 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 if (_lines.isNotEmpty) _sumRow('Items', rm(itemsSum)),
                 if (_service != 0) _chargeRow('Service charge', _service, (v) => _service = v),
                 if (_sst != 0) _chargeRow(_sstLabel, _sst, (v) => _sst = v),
+                if (_discount != 0) _discountRow(),
                 if (mismatch)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text('Items${_tax != 0 ? ' and charges' : ''} come to ${rm(itemsSum + _tax)}, but the receipt total is ${rm(_total)}. Check the quantities, prices and tax.', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.danger)),
+                    child: Text('Items${_tax != 0 ? ' and charges' : ''} come to ${rm(itemsSum + _tax + _discount)}, but the receipt total is ${rm(_total)}. Check the quantities, prices and tax.', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.danger)),
                   ),
                 InkWell(
                   onTap: () async {
@@ -636,7 +715,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 const Divider(color: Brand.line, height: 22),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(partial ? 'Your share' : 'You pay', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  Text(rm(share), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1, color: Brand.forest)),
+                  const SizedBox(width: 12),
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(rm(share), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1, color: Brand.forest)))),
                 ]),
                 if (partial) const Padding(padding: EdgeInsets.only(top: 6), child: Align(alignment: Alignment.centerRight, child: Text('Tax is split in proportion to what each person had.', style: TextStyle(fontSize: 12, color: Brand.muted)))),
                 if (canSplit)
@@ -644,7 +724,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Text('${ledger.friend(fid)?.name ?? 'Friend'} owes you', style: const TextStyle(fontSize: 14, color: Brand.muted)),
+                        Text(isGone(fid) ? 'No longer in Friends (not owed)' : '${ledger.friend(fid)?.name ?? 'Friend'} owes you', style: const TextStyle(fontSize: 14, color: Brand.muted)),
                         Text(rm(split[fid] ?? 0), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                       ]),
                     ),
@@ -670,6 +750,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             FilledButton(onPressed: _saving ? null : () => _save(cats), child: Text('Save ${rm(share)}')),
           ],
         ),
+      ),
       ),
     );
   }
@@ -699,6 +780,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       return Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
         chip(me, 'Me'),
         for (final f in friends) chip(f.id, f.name),
+        for (final g in _attendees.where(isGone)) chip(g, 'No longer in Friends'),
         if (hasFriend)
           FilterChip(
             label: const Text('Treat'),
@@ -791,6 +873,21 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(label, style: const TextStyle(fontSize: 14, color: Brand.muted)),
             Row(children: [Text(rm(cents), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)), const SizedBox(width: 6), const Icon(Icons.edit_outlined, size: 16, color: Brand.muted)]),
+          ]),
+        ),
+      );
+
+  /// A discount on the whole bill. Tap to change it; 0 removes it. The total is what was paid, so it does not move.
+  Widget _discountRow() => InkWell(
+        onTap: () async {
+          final v = await _askMoney('Discount', -_discount);
+          if (v != null) setState(() => _discount = -v.abs());
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const Text('Discount', style: TextStyle(fontSize: 14, color: Brand.muted)),
+            Row(children: [Text(rm(_discount), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)), const SizedBox(width: 6), const Icon(Icons.edit_outlined, size: 16, color: Brand.muted)]),
           ]),
         ),
       );

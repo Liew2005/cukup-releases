@@ -21,6 +21,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
   bool _forced = false; // "Ask right after I pay"
   bool _evening = true; // the 9 pm check
   bool _overlay = false; // "Display over other apps" allowed
+  ({bool connected, DateTime? heardAt})? _health; // is the listener alive
   List<LogLine> _log = const [];
 
   @override
@@ -48,6 +49,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
     final forced = await db.getKv(forcedKey) == '1';
     final evening = await db.getKv(eveningKey) != '0';
     final overlay = await canOverlay();
+    final health = await listenerHealth();
     if (mounted) {
       setState(() {
         _on = on;
@@ -55,8 +57,25 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
         _forced = forced;
         _evening = evening;
         _overlay = overlay;
+        _health = health;
       });
     }
+  }
+
+  /// "Last heard a notification 3 minutes ago", so a listener Android has quietly stopped shows up here.
+  Widget _healthLine() {
+    final h = _health;
+    if (!_on || h == null) return const SizedBox.shrink();
+    final String text;
+    if (!h.connected) {
+      text = 'Android has disconnected it. Turn notification access off and on again below.';
+    } else if (h.heardAt == null) {
+      text = 'Connected. No notification heard yet.';
+    } else {
+      final m = DateTime.now().difference(h.heardAt!).inMinutes;
+      text = 'Last heard a notification ${m < 1 ? 'just now' : m < 60 ? '$m min ago' : m < 1440 ? '${m ~/ 60} h ago' : '${m ~/ 1440} days ago'}.';
+    }
+    return Padding(padding: const EdgeInsets.only(top: 8), child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: h.connected ? Brand.forest : Brand.danger)));
   }
 
   String _when(int at) {
@@ -104,6 +123,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                 const SizedBox(width: 10),
                 Expanded(child: Text(_on ? 'On. Cukup is watching for payments.' : 'Off', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
               ]),
+              _healthLine(),
               const SizedBox(height: 10),
               const Text(
                 'When TNG eWallet, ShopeePay, Grab, Google Wallet or your bank app (AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB) tells you a payment went through, '
@@ -133,7 +153,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                   !_forced
                       ? 'Opens a full-screen card over whatever app you are in as soon as a payment is detected: Save, Split bill, Delete, or Later.'
                       : _overlay
-                          ? 'On. Later asks again after 10 minutes. If the phone is locked, it opens when you unlock.'
+                          ? 'On. Later asks again after 10 minutes. If the phone is locked, it opens when you unlock. Three or more waiting come as one list.'
                           : 'Needs “Display over other apps”. Tap Allow below, then turn it on for Cukup.',
                   style: TextStyle(fontSize: 12, color: _forced && !_overlay ? Brand.danger : Brand.muted),
                 ),

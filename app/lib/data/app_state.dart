@@ -19,15 +19,15 @@ Future<Map<String, String>> _snapshot(AppDatabase db) async {
 
 /// Two-way sync of the small things that are not entries (see core/app_state.dart).
 /// Returns true when values on this phone changed, so screens that show them can refresh.
-Future<bool> syncAppState(AppDatabase db, ApiClient api) async {
+Future<bool> syncAppState(AppDatabase db, ApiClient api, {Map<String, dynamic>? remote}) async {
   final local = await _snapshot(db);
   final syncedDoc = await db.getKv(_syncedKey);
   final synced = syncedDoc == null ? null : decodeState(syncedDoc);
-  final res = await api.appState();
+  final res = remote ?? await api.appState();
   final remoteDoc = res['doc'] as String?;
-  final remote = remoteDoc == null ? null : decodeState(remoteDoc);
+  final there = remoteDoc == null ? null : decodeState(remoteDoc);
 
-  final merged = mergeState(local: local, synced: synced, remote: remote);
+  final merged = mergeState(local: local, synced: synced, remote: there);
   var changed = false;
   for (final e in merged.entries) {
     if (local[e.key] != e.value) {
@@ -35,8 +35,8 @@ Future<bool> syncAppState(AppDatabase db, ApiClient api) async {
       changed = true;
     }
   }
-  if (remote == null || !sameState(merged, remote)) {
-    if (merged.isEmpty && remote == null) return false; // nothing anywhere yet
+  if (there == null || !sameState(merged, there)) {
+    if (merged.isEmpty && there == null) return false; // nothing anywhere yet
     await api.putAppState(encodeState(merged), nowIso());
   }
   await db.setKv(_syncedKey, encodeState(merged));

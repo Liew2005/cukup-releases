@@ -17,6 +17,8 @@ const stub = http.createServer((req, res) => {
     seen.push({ url: req.url, key: req.headers['x-goog-api-key'], body: JSON.parse(body || '{}') });
     const model = decodeURIComponent(req.url.split('/models/')[1].split(':')[0]);
     if (mode === 'fallback' && model === 'gemini-3.8-flash') { res.writeHead(429).end('{}'); return; }
+    if (mode === 'hang') { setTimeout(() => res.destroy(), 20_000).unref(); return; }
+    if (mode === 'cutoff' && model === 'gemini-3.8-flash') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"merchant":"Kopitiam Lim K' }] } }] })); return; }
     if (mode === 'down') { res.writeHead(503).end('{}'); return; }
     if (mode === 'badkey') { res.writeHead(400).end('{}'); return; }
     const payload = mode === 'junk'
@@ -37,7 +39,7 @@ before(async () => {
   const login = await fetch(BASE + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
   token = (await login.json()).token;
 });
-after(() => stub.close());
+after(() => { stub.closeAllConnections(); stub.close(); });
 
 test('requires auth', async () => {
   const t = token; token = '';
@@ -67,14 +69,22 @@ test('good parse returns cents, category and sends the key and receipt text', as
   assert.ok(seen[0].body.generationConfig.responseSchema);
 });
 
-test('learned merchant rule beats the model category', async () => {
-  mode = 'good';
-  const cats = (await api('GET', '/categories')).json.categories.filter((c) => c.kind === 'spend');
-  const other = cats.find((c) => c.name !== 'Food').id;
-  await api('PUT', '/rules/' + encodeURIComponent('Kopitiam Lim Kee'), { category_id: other });
+test('an answer that was cut off is left for the next model', async () => {
+  mode = 'cutoff'; seen = [];
   const r = await api('POST', '/parse-receipt', { text: TEXT });
-  assert.equal(r.json.category_source, 'rule');
-  assert.equal(r.json.category_id, other);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.model, 'gemini-3.6-flash');
+  assert.equal(r.json.total_cents, 1245);
+});
+
+test('models that never answer: it gives up while the app is still waiting', async () => {
+  mode = 'hang'; seen = [];
+  const t0 = Date.now();
+  const r = await api('POST', '/parse-receipt', { text: TEXT });
+  const took = Date.now() - t0;
+  assert.equal(r.status, 502);
+  assert.ok(took < 13_500, `took ${took} ms`);
+  assert.equal(seen.length, 2, 'a slow first model leaves time for a second');
 });
 
 test('rate-limited first model falls through to the next', async () => {

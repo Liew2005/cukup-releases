@@ -12,8 +12,11 @@ object PaymentDetect {
     /** A payment read from one notification. */
     data class Hit(val cents: Int, val shop: String?, val card: String?)
 
-    /** A payment already noticed, kept to spot the same purchase reported by a second app. */
-    data class Seen(val id: String, val at: Long, val app: String, val kind: String, val cents: Int, val shop: String?, val card: String?)
+    /** A payment already noticed, kept to spot the same purchase reported by a second app. [merged]: the apps that already did. */
+    data class Seen(val id: String, val at: Long, val app: String, val kind: String, val cents: Int, val shop: String?, val card: String?, val merged: Set<String> = emptySet())
+
+    /** When a notification with this exact wording was first seen, and the time the app itself put on it. */
+    data class Shown(val at: Long, val stamp: Long)
 
     private val smsPackages = setOf(
         "com.google.android.apps.messaging", "com.android.mms", "com.android.messaging", "com.samsung.android.messaging",
@@ -45,11 +48,31 @@ object PaymentDetect {
     private const val NUM = "([0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)"
     private val amount = Regex("(?:RM|MYR)\\s?$NUM", RegexOption.IGNORE_CASE)
 
-    // Money coming in, codes, adverts and failures: never a spend.
-    private val notSpend = Regex(
-        "\\b(received|receive|credited|cash ?back|refund(ed)?|reversal|reversed|rewards?|vouchers?|otp|tac|verification code|" +
-            "top(ped)?[- ]?up|reload(ed)?|promo(tion)?s?|discounts?|% off|sale|win|earn(ed)?|claim(ed)?|statement|due|reminder|" +
-            "fail(ed)?|unsuccessful|declined|rejected|request(ed|ing)?|limit|login|log in|diterima|gagal)\\b",
+    // Money coming in, codes and failures: never a spend, whatever else the text says.
+    private val never = Regex(
+        "\\b(received|receive|credited|refund(ed)?|reversal|reversed|otp|tac|verification code|top(ped)?[- ]?up|reload(ed)?|" +
+            "fail(ed)?|unsuccessful|declined|rejected|request(ed|ing)?|login|log in|diterima|gagal)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Usually an advert or a bill, but a real payment can mention them too ("You paid RM 12.00 and earned 12 points").
+    private val soft = Regex(
+        "\\b(cash ?back|rewards?|vouchers?|promo(tion)?s?|discounts?|sale|win|earn(ed)?|claim(ed)?|statement|due|reminder|limit)\\b|% off",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Wording that says the money has gone: "paid RM 5", "RM 5 was charged", "payment of RM 5 to X successful".
+    private val paid = Regex(
+        "\\b(?:paid|spent|debited|deducted|charged|dibayar|ditolak)\\b[^\\n]{0,20}?(?:RM|MYR)\\s?$NUM" +
+            "|(?:RM|MYR)\\s?$NUM\\s+(?:has been |have been |was |is |telah )?(?:paid|spent|debited|deducted|charged|dibayar|ditolak)\\b" +
+            "|\\b(?:payment|transaction|transfer|pembayaran)\\s+(?:of\\s+)?(?:RM|MYR)\\s?$NUM\\s+(?:(?:to|at|kepada|di)\\s[^\\n]{1,40}?\\s)?(?:is |was )?(?:successful|completed|berjaya)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // An offer or a running total can use the same words: "RM 5 back when you've spent RM 50", "spent RM 200 of your RM 500 limit".
+    private val offer = Regex(
+        "\\b(get|enjoy|up to|activate|when you|if you|once you|min(imum)?\\.? spend|shop now|deals?|hurry|last chance|apply now|" +
+            "so far|this month|of your|budget|will be)\\b|% off",
         RegexOption.IGNORE_CASE,
     )
 
@@ -82,10 +105,24 @@ object PaymentDetect {
             // any other wording falls through to the general rules
         }
         if (source.kind == "sms" && !bankWords.containsMatchIn(all)) return null
-        if (notSpend.containsMatchIn(all) || !spend.containsMatchIn(all)) return null
-        val m = amount.find(all) ?: return null
-        val c = cents(m.groupValues[1]) ?: return null
-        return Hit(c, merchantFrom(title, text), null)
+        if (never.containsMatchIn(all)) return null
+        // Clear wording wins over words like "points" or "voucher", and its own amount is the one that was paid (not a balance).
+        val clear = if (offer.containsMatchIn(all)) null else paid.find(all)
+        if (clear == null && (soft.containsMatchIn(all) || !spend.containsMatchIn(all))) return null
+        val num = clear?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: amount.find(all)?.groupValues?.get(1) ?: return null
+        return Hit(cents(num) ?: return null, merchantFrom(title, text), null)
+    }
+
+    /**
+     * Apps often post the same notification again (an update, or bringing an old one back). True when this one is not a
+     * new payment. [stamp] is the time the app put on the notification: the same wording with the same stamp is the same
+     * payment, however late it comes back; with a new stamp it is a second, identical payment, unless it follows at once.
+     */
+    fun isRepeat(last: Shown?, now: Long, stamp: Long): Boolean {
+        if (last == null) return false
+        val gap = now - last.at
+        if (stamp > 0 && last.stamp == stamp) return gap < 24 * 3600 * 1000L
+        return gap < if (stamp > 0 && last.stamp > 0) 10_000L else 120_000L
     }
 
     private val toShop = Regex(
@@ -120,14 +157,15 @@ object PaymentDetect {
         return null
     }
 
-    const val MERGE_WINDOW_MS = 30 * 60 * 1000L
+    const val MERGE_WINDOW_MS = 5 * 60 * 1000L
 
     /**
      * One purchase is often reported twice (the bank and Google Wallet, say). Returns the earlier sighting
-     * when [app] is a different app reporting the same amount within [windowMs]. The same app twice is two payments.
+     * when [app] is a different kind of app reporting the same amount within [windowMs]: a bank and a wallet, never two
+     * wallets or two banks, which are two payments. An app that already reported a payment does not report it twice.
      */
-    fun mergeTarget(recent: List<Seen>, app: String, cents: Int, now: Long, windowMs: Long = MERGE_WINDOW_MS): Seen? =
-        recent.lastOrNull { it.cents == cents && it.app != app && now - it.at in 0..windowMs }
+    fun mergeTarget(recent: List<Seen>, app: String, kind: String, cents: Int, now: Long, windowMs: Long = MERGE_WINDOW_MS): Seen? =
+        recent.lastOrNull { it.cents == cents && it.app != app && it.kind != kind && app !in it.merged && now - it.at in 0..windowMs }
 
     /** The key shop rules are stored under: lower case, single spaces. Must match AppDatabase.ruleKey in the Flutter app. */
     fun shopKey(shop: String): String = shop.lowercase().replace(spaces, " ").trim()

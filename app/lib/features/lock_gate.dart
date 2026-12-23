@@ -35,7 +35,8 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = ref.watch(authProvider) == AuthStatus.signedIn;
+    final auth = ref.watch(authProvider);
+    final signedIn = auth == AuthStatus.signedIn || auth == AuthStatus.expired; // your entries are on screen in both
     final lock = ref.watch(appLockProvider);
     final cover = signedIn && (!lock.ready || (lock.enabled && lock.locked));
     return Stack(children: [

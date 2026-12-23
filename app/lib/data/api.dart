@@ -10,9 +10,18 @@ class AuthStore {
   String? _token;
   bool _loaded = false;
 
+  /// The saved sign-in, or null. One that cannot be read (its key stays behind on the old phone) counts as none,
+  /// so the app goes to the sign-in page instead of waiting forever.
   Future<String?> load() async {
     if (!_loaded) {
-      _token = await _storage.read(key: 'token');
+      try {
+        _token = await _storage.read(key: 'token');
+      } catch (_) {
+        _token = null;
+        try {
+          await _storage.deleteAll();
+        } catch (_) {}
+      }
       _loaded = true;
     }
     return _token;
@@ -39,6 +48,9 @@ class ApiException implements Exception {
   final String code;
   final String message;
   bool get isNetwork => status == 0 || status >= 500;
+
+  /// The change itself is fine and the server cannot take it right now: too busy, a daily limit, or a security check in front of it.
+  bool get isTemporary => isNetwork || status == 403 || status == 408 || status == 429;
   @override
   String toString() => 'ApiException($status, $code, $message)';
 }
@@ -50,6 +62,11 @@ class ApiClient {
       final t = _auth.token;
       if (t != null) o.headers['Authorization'] = 'Bearer $t';
       h.next(o);
+    }, onResponse: (r, h) {
+      // The server renews a sign-in that is in regular use. Only for the one still in use here: not after signing out.
+      final fresh = r.headers.value('x-new-token');
+      if (fresh != null && _auth.token != null && r.requestOptions.headers['Authorization'] == 'Bearer ${_auth.token}') _auth.save(fresh).catchError((_) {});
+      h.next(r);
     }));
   }
 
@@ -78,13 +95,29 @@ class ApiClient {
     return (data as Map)['token'] as String;
   }
 
-  /// Whether the server asks for a 6-digit code at sign-in. False when it cannot be reached.
-  Future<bool> totpRequired() async {
+  /// Whether the server asks for a 6-digit code at sign-in. Null when it cannot be reached.
+  Future<bool?> totpRequired() async {
     try {
       final d = await _send('GET', '/auth/config', auth: false);
       return d is Map && d['totp'] == true;
     } catch (_) {
-      return false;
+      return null;
+    }
+  }
+
+  /// How much room the receipt photos take on the server.
+  Future<({int count, int bytes, int limit})> photoUsage() async {
+    final d = (await _send('GET', '/photos/usage')) as Map;
+    return (count: d['count'] as int, bytes: d['bytes'] as int, limit: d['limit_bytes'] as int);
+  }
+
+  /// Everything a sync fetches, in one answer. Null when the server is from before this route: ask one by one.
+  Future<Map<String, dynamic>?> syncAll({String? since, String? ledgerAt}) async {
+    try {
+      return Map<String, dynamic>.from((await _send('GET', '/sync', query: {'updated_since': ?since, 'ledger_at': ?ledgerAt})) as Map);
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
     }
   }
 

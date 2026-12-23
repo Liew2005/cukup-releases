@@ -14,7 +14,11 @@
     <application
         android:label="Cukup"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_backup">
+        <!-- No Android backup: your own server is the backup, and spending should not be copied to a Google account. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

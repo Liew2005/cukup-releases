@@ -16,6 +16,7 @@ import 'category_picker.dart';
 import 'payment_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
+import 'once.dart';
 
 
 /// Add an entry by hand, or edit an existing one without items (pass [editId]).
@@ -26,7 +27,7 @@ class AddPage extends ConsumerStatefulWidget {
   ConsumerState<AddPage> createState() => _AddPageState();
 }
 
-class _AddPageState extends ConsumerState<AddPage> {
+class _AddPageState extends ConsumerState<AddPage> with Once {
   final _amount = TextEditingController();
   final _name = TextEditingController();
   final _note = TextEditingController();
@@ -98,10 +99,16 @@ class _AddPageState extends ConsumerState<AddPage> {
     if (picked != null) setState(() => _date = ymd(picked));
   }
 
-  Future<void> _save(List<Cat> cats) async {
+  Future<void> _save(List<Cat> cats) => once(() => _saveNow(cats), failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  Future<void> _saveNow(List<Cat> cats) async {
     final cents = parseCents(_amount.text);
     final name = _name.text.trim();
-    final catId = _categoryId ?? cats.where((c) => c.kind == _direction).firstOrNull?.id;
+    // the same category the chips show as picked: a remembered one may have been deleted since
+    final catId = cats.any((c) => c.id == _categoryId && c.kind == _direction) ? _categoryId : cats.where((c) => c.kind == _direction).firstOrNull?.id;
     String? err;
     if (cents == null || cents <= 0) {
       err = 'Enter an amount above zero, like 12.50.';
@@ -129,11 +136,15 @@ class _AddPageState extends ConsumerState<AddPage> {
     }
     final now = nowIso();
     final old = _existing;
-    final spot = old == null && !income ? await _spot?.take() : null;
+    final grab = old == null && !income ? _spot : null;
+    final spot = grab?.now;
     final note = _note.text.trim();
-    await ref.read(dbProvider).saveTxn(
+    final id = old?.id ?? const Uuid().v4();
+    final db = ref.read(dbProvider);
+    final sync = ref.read(syncProvider.notifier);
+    await db.saveTxn(
           TxnsCompanion.insert(
-            id: old?.id ?? const Uuid().v4(),
+            id: id,
             spentAt: _date,
             merchant: name,
             amountCents: cents!,
@@ -142,7 +153,7 @@ class _AddPageState extends ConsumerState<AddPage> {
             paymentMethod: Value(income ? null : (_method ?? payTypeLabels[payment])),
             createdAt: old?.createdAt ?? now,
             updatedAt: now,
-            receiptTotalCents: Value(old?.receiptTotalCents),
+            receiptTotalCents: Value((old?.receiptTotalCents ?? 0) >= cents ? old?.receiptTotalCents : null), // a share cannot be more than its receipt
             taxCents: Value(old?.taxCents ?? 0),
             direction: Value(_direction),
             countsTowardCap: Value(!income && payment != 'spaylater' && (_capOverride ?? capDefault(cats.where((c) => c.id == catId).firstOrNull?.name))),
@@ -156,8 +167,9 @@ class _AddPageState extends ConsumerState<AddPage> {
           ),
           const [],
         );
-    if (!income) await ref.read(dbProvider).learnRule(name, catId);
-    ref.read(syncProvider.notifier).run();
+    if (!income) await db.learnRule(name, catId);
+    sync.run();
+    if (spot == null) grab?.addLater(db, id, sync.run); // Save does not wait for the location
     if (mounted) context.pop();
   }
 

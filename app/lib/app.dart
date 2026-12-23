@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'data/forced_cards.dart';
 import 'data/providers.dart';
+import 'data/wake.dart';
+import 'data/widget_sync.dart';
 import 'features/activity_page.dart';
+import 'features/attention_page.dart';
 import 'features/add_page.dart';
 import 'features/quick_page.dart';
 import 'features/friends_page.dart';
@@ -41,6 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final here = state.matchedLocation;
       if (auth == AuthStatus.unknown) return here == '/splash' ? null : '/splash';
       if (auth == AuthStatus.signedOut) return here == '/login' ? null : '/login';
+      if (auth == AuthStatus.expired) return here == '/splash' ? '/' : null; // keep logging; signing in is offered, not forced
       if (here == '/login' || here == '/splash') return '/';
       return null;
     },
@@ -48,6 +53,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash', builder: (_, _) => const Scaffold(body: Center(child: CircularProgressIndicator(color: Brand.forest)))),
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+      GoRoute(path: '/attention', builder: (_, _) => const AttentionPage()),
       GoRoute(path: '/recurring', builder: (_, _) => const RecurringPage()),
       GoRoute(path: '/add', builder: (_, _) => const AddPage()),
       GoRoute(path: '/quick', builder: (_, _) => const QuickPage()),
@@ -70,8 +76,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/friends/:id', builder: (_, state) => FriendDetailPage(id: state.pathParameters['id']!)),
       GoRoute(path: '/edit/:id', builder: (_, state) => AddPage(editId: state.pathParameters['id']!)),
-      GoRoute(path: '/review', builder: (_, state) => ReviewPage(parsed: state.extra as ParsedReceipt?, detectionId: state.uri.queryParameters['det'])),
-      GoRoute(path: '/split/:id', builder: (_, state) => ScanPage(detectionId: state.pathParameters['id']!)),
+      GoRoute(path: '/review', builder: (_, state) => ReviewPage(parsed: state.extra as ParsedReceipt?, detectionId: state.uri.queryParameters['det'], forced: state.uri.queryParameters['forced'] == '1')),
+      GoRoute(path: '/split/:id', builder: (_, state) => ScanPage(detectionId: state.pathParameters['id']!, forced: state.uri.queryParameters['forced'] == '1')),
+      GoRoute(path: ForcedCards.listPath, builder: (_, _) => const WaitingPage()),
       GoRoute(path: '/review/:id', builder: (_, state) => ReviewPage(editId: state.pathParameters['id']!)),
       GoRoute(path: '/txn/:id', builder: (_, state) => TxnDetailPage(id: state.pathParameters['id']!)),
       StatefulShellRoute.indexedStack(
@@ -92,6 +99,15 @@ class CukupApp extends ConsumerWidget {
   const CukupApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The jobs that run behind every screen. They are held here, at the top, because a provider that nothing on a visible
+    // screen is watching gets paused and stops noticing changes.
+    final auth = ref.watch(authProvider);
+    if (auth == AuthStatus.signedIn || auth == AuthStatus.expired) {
+      ref.watch(notificationsProvider); // reminders
+      ref.watch(capRuleProvider); // which categories stay out of the weekly cap
+      ref.watch(widgetSyncProvider); // the home-screen widget
+      ref.watch(wakeProvider); // coming back to the app, and midnight
+    }
     return MaterialApp.router(title: 'Cukup', debugShowCheckedModeBanner: false, theme: buildTheme(), routerConfig: ref.watch(routerProvider), builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()));
   }
 }

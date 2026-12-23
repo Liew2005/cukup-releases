@@ -7,6 +7,7 @@ import '../core/ledger.dart';
 import '../core/time.dart';
 import '../data/ledger.dart';
 import '../theme/theme.dart';
+import 'once.dart';
 
 /// A bill added by hand on a friend's page: money they owe that never went through a split
 /// (parking you paid, a top-up, cash they borrowed). Pass [existing] to change or delete one.
@@ -27,7 +28,7 @@ class _FriendBillSheet extends ConsumerStatefulWidget {
   ConsumerState<_FriendBillSheet> createState() => _FriendBillSheetState();
 }
 
-class _FriendBillSheetState extends ConsumerState<_FriendBillSheet> {
+class _FriendBillSheetState extends ConsumerState<_FriendBillSheet> with Once {
   late final _title = TextEditingController(text: widget.existing?.title ?? '');
   late final _amount = TextEditingController(text: widget.existing == null ? '' : (widget.existing!.cents / 100).toStringAsFixed(2));
   late final _note = TextEditingController(text: widget.existing?.items.join(', ') ?? '');
@@ -55,7 +56,12 @@ class _FriendBillSheetState extends ConsumerState<_FriendBillSheet> {
     if (picked != null) setState(() => _date = ymd(picked));
   }
 
-  Future<void> _save() async {
+  Future<void> _save() => once(_saveNow, failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  Future<void> _saveNow() async {
     final title = _title.text.trim();
     final cents = parseCents(_amount.text);
     if (title.isEmpty) return setState(() => _error = 'What was it for?');

@@ -155,6 +155,19 @@ function shape(row: TxRow, items: ItemRow[]) {
   };
 }
 
+/** Entries changed after [since] (all when null), deleted ones included, with their items. */
+export async function changedSince(db: AppEnv['Bindings']['DB'], since: string | null, limit = 5000) {
+  const where = since === null ? '' : 'WHERE t.updated_at > ?';
+  const args = since === null ? [] : [since];
+  const [tx, it] = await db.batch([
+    db.prepare(`${SELECT_TX} ${where} ORDER BY t.spent_at DESC, t.created_at DESC LIMIT ?`).bind(...args, limit),
+    db.prepare(`SELECT i.* FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id ${where}`).bind(...args),
+  ]);
+  const byTx = new Map<string, ItemRow[]>();
+  for (const i of it.results as unknown as ItemRow[]) byTx.set(i.transaction_id, [...(byTx.get(i.transaction_id) ?? []), i]);
+  return (tx.results as unknown as TxRow[]).map((r) => shape(r, byTx.get(r.id) ?? []));
+}
+
 transactions.get('/', async (c) => {
   const q = c.req.query();
   const where: string[] = [];
@@ -226,7 +239,7 @@ transactions.put('/:id', async (c) => {
   if (!cat) throw bad('category_id does not exist');
   if (cat.kind !== t.direction) throw bad(`category is for ${cat.kind}, but direction is ${t.direction}`);
 
-  const res = await db
+  const entry = db
     .prepare(
       `INSERT INTO transactions (id, spent_at, merchant, amount_cents, direction, receipt_total_cents, tax_cents,
          category_id, payment_type, payment_method, lat, lng, place, counts_toward_cap, note, source, reference, confidence, created_at, updated_at, deleted_at)
@@ -245,20 +258,27 @@ transactions.put('/:id', async (c) => {
       id, t.spent_at, t.merchant, t.amount_cents, t.direction, t.receipt_total_cents, t.tax_cents,
       t.category_id, t.payment_type, t.payment_method, t.lat, t.lng, t.place, t.counts_toward_cap, t.note, t.source, t.reference, t.confidence,
       t.created_at, t.updated_at, t.deleted_at,
-    )
-    .run();
+    );
 
+  // The entry and its items go in together or not at all. The items are only touched when this write won:
+  // afterwards the stored updated_at is ours exactly when it did.
+  const won = 'EXISTS (SELECT 1 FROM transactions WHERE id = ? AND updated_at = ?)';
+  const [res] = await db.batch(
+    t.items === undefined
+      ? [entry]
+      : [
+          entry,
+          db.prepare(`DELETE FROM transaction_items WHERE transaction_id = ? AND ${won}`).bind(id, id, t.updated_at),
+          db
+            .prepare(
+              `INSERT INTO transaction_items (id, transaction_id, name, price_cents, included, updated_at)
+               SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.name'), json_extract(value, '$.price_cents'), json_extract(value, '$.included'), ?
+               FROM json_each(?) WHERE ${won}`,
+            )
+            .bind(id, t.updated_at, JSON.stringify(t.items), id, t.updated_at),
+        ],
+  );
   const applied = (res.meta.changes ?? 0) > 0;
-  if (applied && t.items) {
-    await db.batch([
-      db.prepare('DELETE FROM transaction_items WHERE transaction_id = ?').bind(id),
-      ...t.items.map((it) =>
-        db
-          .prepare('INSERT INTO transaction_items (id, transaction_id, name, price_cents, included, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .bind(it.id, id, it.name, it.price_cents, it.included, t.updated_at),
-      ),
-    ]);
-  }
   return c.json({ applied, transaction: await loadOne(db, id) });
 });
 

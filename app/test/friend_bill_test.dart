@@ -1,4 +1,5 @@
 import 'package:cukup/core/ledger.dart';
+import 'package:cukup/core/split_bill.dart';
 import 'package:cukup/core/time.dart';
 import 'package:cukup/data/ledger.dart';
 import 'package:cukup/features/friends_page.dart';
@@ -27,6 +28,22 @@ class _FakeLedger extends LedgerController {
 }
 
 void main() {
+  test('a deleted friend keeps their share in an old split: not yours, not owed', () {
+    final split = {
+      'att': ['amy', 'ben'],
+      'treatAll': false,
+      'lines': [
+        {'n': 'Pizza', 'q': 2, 'u': 1000, 'p': [['me', 'amy'], ['ben']], 't': [false, false]},
+      ],
+    };
+    final after = markGone(split, (id) => id != 'amy');
+    expect(after['att'], ['gone:amy', 'ben']);
+    expect(((after['lines'] as List).single as Map)['p'], [['me', 'gone:amy'], ['ben']]);
+    expect(markGone(after, (_) => false)['att'], ['gone:amy', 'gone:ben']); // marking again never marks twice
+    final shares = splitTotals([const Slot(1000, {'me', 'gone:amy'}), const Slot(1000, {'ben'})], 2000);
+    expect(shares['me'], 500); // still half a pizza, not a whole one
+  });
+
   test('a bill added by hand counts, settles with a payment, and can be changed or removed', () {
     final l = Ledger(friends: [Friend(id: 'amy', name: 'Amy')]);
     l.debts.add(Debt(id: 'b1', friendId: 'amy', date: '2026-12-01', title: 'Parking', cents: 500, items: const ['Pavilion']));

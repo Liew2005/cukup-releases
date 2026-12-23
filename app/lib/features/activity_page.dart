@@ -7,6 +7,7 @@ import '../core/txn_filter.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
 import '../data/providers.dart';
+import '../data/today.dart';
 import '../theme/theme.dart';
 import 'chips.dart';
 import 'widgets.dart';
@@ -119,7 +120,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
     final all = ref.watch(txnsProvider).asData?.value ?? const <Txn>[];
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
     final catNames = {for (final c in cats) c.id: c.name};
-    final today = todayKL();
+    final today = ref.watch(todayProvider);
     final f = _f.copyWith(query: _search.text);
 
     final txns = applyFilter(all, f, today: today, categoryNames: catNames);

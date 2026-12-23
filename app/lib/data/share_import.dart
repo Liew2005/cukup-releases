@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
 import 'detected.dart';
+import 'forced_cards.dart';
 import 'providers.dart';
 
 const _channel = MethodChannel('cukup/share');
@@ -42,7 +43,8 @@ final shareImportProvider = Provider<void>((ref) {
       return;
     }
     if (id.startsWith('!')) {
-      router.push('/confirm/${id.substring(1)}?forced=1'); // opened by itself right after the payment
+      final open = ref.read(forcedCardsProvider).arrived(id.substring(1).split(',')); // opened by itself right after the payment
+      if (open != null) router.push(open);
       return;
     }
     router.push('/confirm/$id');

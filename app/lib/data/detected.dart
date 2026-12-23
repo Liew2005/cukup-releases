@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../core/cap_rule.dart';
 import '../core/pay_notif.dart';
 import '../core/pay_types.dart';
 import '../core/time.dart';
@@ -81,11 +80,29 @@ Future<void> openOverlaySettings() async {
   } catch (_) {}
 }
 
-/// Later on the Confirm screen: Android asks again in about 10 minutes, and Cukup steps back to the app you were in.
+/// Later: Android asks again in about 10 minutes, unless it has been answered by then.
 Future<void> askAgainLater(String id) async {
   try {
     await _channel.invokeMethod('later', id);
   } catch (_) {}
+}
+
+/// The full-screen card (or list) is really on the screen, so its banner can go.
+Future<void> cardShown(String id) async {
+  try {
+    await _channel.invokeMethod('shown', id);
+  } catch (_) {}
+}
+
+/// Whether the listener is connected, and when it last heard a notification from any app. Null when unknown.
+Future<({bool connected, DateTime? heardAt})?> listenerHealth() async {
+  try {
+    final m = await _channel.invokeMapMethod<String, Object?>('health');
+    final at = m?['at'] as int? ?? 0;
+    return m == null ? null : (connected: m['on'] == true, heardAt: at == 0 ? null : DateTime.fromMillisecondsSinceEpoch(at));
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Back to the app that was open before the Confirm screen opened by itself.
@@ -103,6 +120,9 @@ Future<void> _rescheduleEvening() async {
 
 /// Everything the listener has seen, newest first, for the log in Settings.
 Future<List<LogLine>> detectedLog() async => readInbox(await _readFile(), const {}).log;
+
+/// How a save went: written now, already there from before, or not possible yet (categories have not loaded).
+enum _Stored { now, before, notYet }
 
 /// What you chose on the Confirm sheet. Anything left null keeps what was detected.
 class ConfirmChoice {
@@ -214,10 +234,13 @@ class DetectedController extends Notifier<List<Detected>> {
       }
       inbox = readInbox(await _readFile(), await _done());
       var changed = false;
+      final saved = <String>[];
       for (final d in inbox.toSave) {
-        changed = await _store(d, const ConfirmChoice()) || changed;
+        final r = await _store(d, const ConfirmChoice());
+        if (r == _Stored.now) changed = true;
+        if (r != _Stored.notYet) saved.add(d.id); // not possible yet: the tap is on record, so it is tried again next time
       }
-      if (inbox.toSave.isNotEmpty) await _markDone(inbox.toSave.map((d) => d.id));
+      if (saved.isNotEmpty) await _markDone(saved);
       for (final d in inbox.renamed) {
         changed = await _rename(d) || changed;
       }
@@ -240,6 +263,23 @@ class DetectedController extends Notifier<List<Detected>> {
     }
   }
 
+  /// Finds a payment that may only just have been made: its line can still be landing, so it looks again for up to
+  /// 5 seconds. Null when it was dealt with already or never turned up (see [isAnswered]).
+  Future<Detected?> find(String id) async {
+    for (var tries = 0; tries < 6; tries++) {
+      final d = state.where((x) => x.id == id).firstOrNull;
+      if (d != null) return d;
+      await refresh();
+      if (!ref.mounted) return null;
+      final again = state.where((x) => x.id == id).firstOrNull;
+      if (again != null) return again;
+      if (await isAnswered(id)) return null;
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!ref.mounted) return null;
+    }
+    return null;
+  }
+
   /// Saved or deleted already: in the app (the done list) or on the banner (an act line in the inbox).
   Future<bool> isAnswered(String id) async {
     if ((await _done()).contains(id)) return true;
@@ -254,14 +294,14 @@ class DetectedController extends Notifier<List<Detected>> {
     } catch (_) {}
   }
 
-  /// Writes the entry. Returns false when it already exists or categories have not loaded yet.
-  Future<bool> _store(Detected d, ConfirmChoice c) async {
+  /// Writes the entry, unless it already exists or categories have not loaded yet.
+  Future<_Stored> _store(Detected d, ConfirmChoice c) async {
+    if (await _db.getTxn(d.txnId) != null) return _Stored.before;
     final cats = await _spendCats();
-    if (cats.isEmpty) return false; // it stays for next time
-    if (await _db.getTxn(d.txnId) != null) return false;
+    if (cats.isEmpty) return _Stored.notYet;
     final merchant = (c.merchant ?? '').trim().isEmpty ? d.merchant : c.merchant!.trim();
     final cat = cats.where((x) => x.id == c.categoryId).firstOrNull ?? await _categoryFor(merchant, cats);
-    if (cat == null) return false;
+    if (cat == null) return _Stored.notYet;
     final pay = c.paymentType ?? d.paymentType(_cards) ?? 'credit_card';
     final method = c.paymentMethod ?? d.card ?? methodFor(d) ?? payTypeLabels[pay];
     final note = (c.note ?? '').trim();
@@ -278,7 +318,7 @@ class DetectedController extends Notifier<List<Detected>> {
         createdAt: now,
         updatedAt: now,
         direction: const Value('spend'),
-        countsTowardCap: Value(pay != 'spaylater' && (c.countsTowardCap ?? capDefault(cat.name))),
+        countsTowardCap: Value(pay != 'spaylater' && (c.countsTowardCap ?? cat.capDefault)), // from the category itself: with the app closed, nothing else is loaded
         source: const Value('import'),
         note: Value(note.isEmpty ? null : note),
         lat: Value(d.lat),
@@ -292,7 +332,7 @@ class DetectedController extends Notifier<List<Detected>> {
       await _db.setKv(_cardsKey, jsonEncode(_cards));
     }
     if (d.card != null) await _addCardMethod(d.card!, pay);
-    return true;
+    return _Stored.now;
   }
 
   /// A card seen in Google Wallet becomes one of your payment methods, so it can be picked by hand later.
@@ -310,7 +350,7 @@ class DetectedController extends Notifier<List<Detected>> {
   Future<bool> _rename(Detected d) async {
     final t = await _db.getTxn(d.txnId);
     if (t == null || t.deletedAt != null || t.merchant != d.app || d.shop == null) return false;
-    await _db.saveTxn(t.toCompanion(true).copyWith(merchant: Value(d.shop!), updatedAt: Value(nowIso())), const []);
+    await _db.saveTxn(t.toCompanion(true).copyWith(merchant: Value(d.shop!), updatedAt: Value(nowIso())), await _db.getItemsCompanions(t.id));
     return true;
   }
 
@@ -326,7 +366,8 @@ class DetectedController extends Notifier<List<Detected>> {
   Future<void> _exportContext(List<Cat> cats) async {
     try {
       final rules = await _db.kvPrefix('rule.');
-      final f = File('${await _dir()}/detect_ctx.json');
+      final dir = await _dir();
+      final f = File('$dir/detect_ctx.json.tmp');
       await f.writeAsString(jsonEncode({
         'cats': {for (final c in cats) '${c.id}': c.name},
         'rules': {for (final e in rules.entries) if (int.tryParse(e.value) != null) e.key.substring(5): int.parse(e.value)},
@@ -335,7 +376,8 @@ class DetectedController extends Notifier<List<Detected>> {
         'forced': await _db.getKv(forcedKey) == '1',
         'evening': await _db.getKv(eveningKey) != '0',
         'done': (await _done()).toList().reversed.take(200).toList(), // so Later and the 9 pm check skip what the app dealt with
-      }));
+      }), flush: true);
+      await f.rename('$dir/detect_ctx.json'); // swapped in whole: a payment arriving now never reads half of it
       await _rescheduleEvening();
     } catch (_) {
       // the banner falls back to "Other" and asks about the card
@@ -352,12 +394,14 @@ class DetectedController extends Notifier<List<Detected>> {
     await _exportContext(await _spendCats());
   }
 
-  /// Save from the Home card or the Confirm sheet.
-  Future<void> save(Detected d, [ConfirmChoice choice = const ConfirmChoice()]) async {
+  /// Save from the Home card or the Confirm sheet. False when it could not be saved yet: the payment stays where it was.
+  Future<bool> save(Detected d, [ConfirmChoice choice = const ConfirmChoice()]) async {
     d.via = 'app';
-    final ok = await _store(d, choice);
+    final r = await _store(d, choice);
+    if (r == _Stored.notYet) return false;
     await _finish(d);
-    if (ok) ref.read(syncProvider.notifier).run();
+    if (r == _Stored.now) ref.read(syncProvider.notifier).run();
+    return true;
   }
 
   /// Saved somewhere else (split from Check and save): clear it from the inbox, the banner and the Home card.

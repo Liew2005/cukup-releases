@@ -2178,8 +2178,19 @@ class $PendingOpsTable extends PendingOps
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _rejectedMeta = const VerificationMeta(
+    'rejected',
+  );
   @override
-  List<GeneratedColumn> get $columns => [seq, entityId, op];
+  late final GeneratedColumn<String> rejected = GeneratedColumn<String>(
+    'rejected',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [seq, entityId, op, rejected];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2211,6 +2222,12 @@ class $PendingOpsTable extends PendingOps
     } else if (isInserting) {
       context.missing(_opMeta);
     }
+    if (data.containsKey('rejected')) {
+      context.handle(
+        _rejectedMeta,
+        rejected.isAcceptableOrUnknown(data['rejected']!, _rejectedMeta),
+      );
+    }
     return context;
   }
 
@@ -2232,6 +2249,10 @@ class $PendingOpsTable extends PendingOps
         DriftSqlType.string,
         data['${effectivePrefix}op'],
       )!,
+      rejected: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejected'],
+      ),
     );
   }
 
@@ -2245,10 +2266,12 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
   final int seq;
   final String entityId;
   final String op;
+  final String? rejected;
   const PendingOp({
     required this.seq,
     required this.entityId,
     required this.op,
+    this.rejected,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2256,6 +2279,9 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
     map['seq'] = Variable<int>(seq);
     map['entity_id'] = Variable<String>(entityId);
     map['op'] = Variable<String>(op);
+    if (!nullToAbsent || rejected != null) {
+      map['rejected'] = Variable<String>(rejected);
+    }
     return map;
   }
 
@@ -2264,6 +2290,9 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
       seq: Value(seq),
       entityId: Value(entityId),
       op: Value(op),
+      rejected: rejected == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejected),
     );
   }
 
@@ -2276,6 +2305,7 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
       seq: serializer.fromJson<int>(json['seq']),
       entityId: serializer.fromJson<String>(json['entityId']),
       op: serializer.fromJson<String>(json['op']),
+      rejected: serializer.fromJson<String?>(json['rejected']),
     );
   }
   @override
@@ -2285,19 +2315,27 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
       'seq': serializer.toJson<int>(seq),
       'entityId': serializer.toJson<String>(entityId),
       'op': serializer.toJson<String>(op),
+      'rejected': serializer.toJson<String?>(rejected),
     };
   }
 
-  PendingOp copyWith({int? seq, String? entityId, String? op}) => PendingOp(
+  PendingOp copyWith({
+    int? seq,
+    String? entityId,
+    String? op,
+    Value<String?> rejected = const Value.absent(),
+  }) => PendingOp(
     seq: seq ?? this.seq,
     entityId: entityId ?? this.entityId,
     op: op ?? this.op,
+    rejected: rejected.present ? rejected.value : this.rejected,
   );
   PendingOp copyWithCompanion(PendingOpsCompanion data) {
     return PendingOp(
       seq: data.seq.present ? data.seq.value : this.seq,
       entityId: data.entityId.present ? data.entityId.value : this.entityId,
       op: data.op.present ? data.op.value : this.op,
+      rejected: data.rejected.present ? data.rejected.value : this.rejected,
     );
   }
 
@@ -2306,46 +2344,53 @@ class PendingOp extends DataClass implements Insertable<PendingOp> {
     return (StringBuffer('PendingOp(')
           ..write('seq: $seq, ')
           ..write('entityId: $entityId, ')
-          ..write('op: $op')
+          ..write('op: $op, ')
+          ..write('rejected: $rejected')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(seq, entityId, op);
+  int get hashCode => Object.hash(seq, entityId, op, rejected);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PendingOp &&
           other.seq == this.seq &&
           other.entityId == this.entityId &&
-          other.op == this.op);
+          other.op == this.op &&
+          other.rejected == this.rejected);
 }
 
 class PendingOpsCompanion extends UpdateCompanion<PendingOp> {
   final Value<int> seq;
   final Value<String> entityId;
   final Value<String> op;
+  final Value<String?> rejected;
   const PendingOpsCompanion({
     this.seq = const Value.absent(),
     this.entityId = const Value.absent(),
     this.op = const Value.absent(),
+    this.rejected = const Value.absent(),
   });
   PendingOpsCompanion.insert({
     this.seq = const Value.absent(),
     required String entityId,
     required String op,
+    this.rejected = const Value.absent(),
   }) : entityId = Value(entityId),
        op = Value(op);
   static Insertable<PendingOp> custom({
     Expression<int>? seq,
     Expression<String>? entityId,
     Expression<String>? op,
+    Expression<String>? rejected,
   }) {
     return RawValuesInsertable({
       if (seq != null) 'seq': seq,
       if (entityId != null) 'entity_id': entityId,
       if (op != null) 'op': op,
+      if (rejected != null) 'rejected': rejected,
     });
   }
 
@@ -2353,11 +2398,13 @@ class PendingOpsCompanion extends UpdateCompanion<PendingOp> {
     Value<int>? seq,
     Value<String>? entityId,
     Value<String>? op,
+    Value<String?>? rejected,
   }) {
     return PendingOpsCompanion(
       seq: seq ?? this.seq,
       entityId: entityId ?? this.entityId,
       op: op ?? this.op,
+      rejected: rejected ?? this.rejected,
     );
   }
 
@@ -2373,6 +2420,9 @@ class PendingOpsCompanion extends UpdateCompanion<PendingOp> {
     if (op.present) {
       map['op'] = Variable<String>(op.value);
     }
+    if (rejected.present) {
+      map['rejected'] = Variable<String>(rejected.value);
+    }
     return map;
   }
 
@@ -2381,7 +2431,8 @@ class PendingOpsCompanion extends UpdateCompanion<PendingOp> {
     return (StringBuffer('PendingOpsCompanion(')
           ..write('seq: $seq, ')
           ..write('entityId: $entityId, ')
-          ..write('op: $op')
+          ..write('op: $op, ')
+          ..write('rejected: $rejected')
           ..write(')'))
         .toString();
   }
@@ -4809,11 +4860,13 @@ typedef $$PendingOpsTableCreateCompanionBuilder = PendingOpsCompanion Function({
   Value<int> seq,
   required String entityId,
   required String op,
+  Value<String?> rejected,
 });
 typedef $$PendingOpsTableUpdateCompanionBuilder = PendingOpsCompanion Function({
   Value<int> seq,
   Value<String> entityId,
   Value<String> op,
+  Value<String?> rejected,
 });
 
 class $$PendingOpsTableFilterComposer
@@ -4837,6 +4890,11 @@ class $$PendingOpsTableFilterComposer
 
   ColumnFilters<String> get op => $composableBuilder(
     column: $table.op,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejected => $composableBuilder(
+    column: $table.rejected,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4864,6 +4922,11 @@ class $$PendingOpsTableOrderingComposer
     column: $table.op,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get rejected => $composableBuilder(
+    column: $table.rejected,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PendingOpsTableAnnotationComposer
@@ -4883,6 +4946,9 @@ class $$PendingOpsTableAnnotationComposer
 
   GeneratedColumn<String> get op =>
       $composableBuilder(column: $table.op, builder: (column) => column);
+
+  GeneratedColumn<String> get rejected =>
+      $composableBuilder(column: $table.rejected, builder: (column) => column);
 }
 
 class $$PendingOpsTableTableManager
@@ -4914,20 +4980,29 @@ class $$PendingOpsTableTableManager
               $$PendingOpsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$PendingOpsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<int> seq = const Value.absent(),
-            Value<String> entityId = const Value.absent(),
-            Value<String> op = const Value.absent(),
-          }) => PendingOpsCompanion(seq: seq, entityId: entityId, op: op),
+          updateCompanionCallback:
+              ({
+                Value<int> seq = const Value.absent(),
+                Value<String> entityId = const Value.absent(),
+                Value<String> op = const Value.absent(),
+                Value<String?> rejected = const Value.absent(),
+              }) => PendingOpsCompanion(
+                seq: seq,
+                entityId: entityId,
+                op: op,
+                rejected: rejected,
+              ),
           createCompanionCallback:
               ({
                 Value<int> seq = const Value.absent(),
                 required String entityId,
                 required String op,
+                Value<String?> rejected = const Value.absent(),
               }) => PendingOpsCompanion.insert(
                 seq: seq,
                 entityId: entityId,
                 op: op,
+                rejected: rejected,
               ),
           withReferenceMapper: (p0) => p0
               .map(

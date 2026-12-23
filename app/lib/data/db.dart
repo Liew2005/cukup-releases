@@ -70,6 +70,7 @@ class PendingOps extends Table {
   IntColumn get seq => integer().autoIncrement()();
   TextColumn get entityId => text().unique()();
   TextColumn get op => text()(); // put | delete
+  TextColumn get rejected => text().nullable()(); // why the server refused it; null while it is still waiting to go up
 }
 
 @DataClassName('KvRow')
@@ -112,11 +113,13 @@ class RecurringItems extends Table {
 
 @DriftDatabase(tables: [Categories, PaymentMethods, Txns, TxnItems, PendingOps, Kv, Bills, RecurringItems])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'cukup'));
+  // A Save on the banner runs apart from the open app, with its own connection: when both write at once, one waits for the
+  // other instead of failing.
+  AppDatabase() : super(driftDatabase(name: 'cukup', native: DriftNativeOptions(setup: (db) => db.execute('PRAGMA busy_timeout = 5000'))));
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -138,6 +141,7 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(txns, txns.lng);
             await m.addColumn(txns, txns.place);
           }
+          if (from < 7) await m.addColumn(pendingOps, pendingOps.rejected);
         },
       );
 
@@ -213,6 +217,8 @@ class AppDatabase extends _$AppDatabase {
 
   Stream<List<PayMethod>> watchPaymentMethods() => (select(paymentMethods)..orderBy([(p) => OrderingTerm.asc(p.sortOrder), (p) => OrderingTerm.asc(p.id)])).watch();
 
+  Future<List<PayMethod>> getPaymentMethods() => select(paymentMethods).get();
+
   Future<void> replacePaymentMethods(List<PaymentMethodsCompanion> rows) => transaction(() async {
         await delete(paymentMethods).go();
         for (final r in rows) {
@@ -257,9 +263,30 @@ class AppDatabase extends _$AppDatabase {
   // ---- merchant rules (learned from the category the user picks; stored on this phone) ----
   static String ruleKey(String merchant) => 'rule.${merchant.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim()}';
 
+  /// The category remembered for a shop, or null. One that has since been deleted is not handed out:
+  /// saving with it would be refused by the server.
   Future<int?> getRule(String merchant) async {
     if (merchant.trim().isEmpty) return null;
-    return int.tryParse(await getKv(ruleKey(merchant)) ?? '');
+    final id = int.tryParse(await getKv(ruleKey(merchant)) ?? '');
+    if (id == null) return null;
+    final cats = await getCategories();
+    return cats.isEmpty || cats.any((c) => c.id == id && c.kind == 'spend') ? id : null;
+  }
+
+  /// A category was deleted: shops remembered under it follow its entries to [to]. Without this a new category
+  /// that is given the same number would inherit them.
+  Future<void> moveRules(int from, int to) =>
+      customUpdate('UPDATE kv SET value = ?1 WHERE "key" LIKE \'rule.%\' AND value = ?2', variables: [Variable.withString('$to'), Variable.withString('$from')], updates: {kv});
+
+  Future<List<Cat>> getCategories() => (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)])).get();
+
+  /// Makes sure an entry about to be sent has a category that exists: Other when its own is gone.
+  Future<Txn> withKnownCategory(Txn t) async {
+    final cats = (await getCategories()).where((c) => c.kind == t.direction).toList();
+    if (cats.isEmpty || cats.any((c) => c.id == t.categoryId)) return t;
+    final to = cats.where((c) => c.name == 'Other' || c.name == 'Other income').firstOrNull ?? cats.first;
+    await (update(txns)..where((x) => x.id.equals(t.id))).write(TxnsCompanion(categoryId: Value(to.id)));
+    return t.copyWith(categoryId: to.id);
   }
 
   Future<void> learnRule(String merchant, int categoryId) {
@@ -271,7 +298,18 @@ class AppDatabase extends _$AppDatabase {
       .watchSingleOrNull()
       .map((r) => int.tryParse(r?.value ?? '') ?? 25000);
 
-  Stream<int> watchPendingCount() => customSelect('SELECT COUNT(*) AS c FROM pending_ops', readsFrom: {pendingOps}).watchSingle().map((r) => r.read<int>('c'));
+  Stream<int> watchPendingCount() => customSelect('SELECT COUNT(*) AS c FROM pending_ops WHERE rejected IS NULL', readsFrom: {pendingOps}).watchSingle().map((r) => r.read<int>('c'));
+
+  /// Changes the server refused, oldest first. They stay here until they are edited, deleted or accepted.
+  Stream<List<PendingOp>> watchRejected() => (select(pendingOps)
+        ..where((p) => p.rejected.isNotNull())
+        ..orderBy([(p) => OrderingTerm.asc(p.seq)]))
+      .watch();
+
+  Future<void> rejectOp(int seq, String why) => (update(pendingOps)..where((p) => p.seq.equals(seq))).write(PendingOpsCompanion(rejected: Value(why)));
+
+  /// Gives refused changes another go (when asked, and once each time the app starts, in case an update fixed the cause).
+  Future<void> retryRejected() => (update(pendingOps)..where((p) => p.rejected.isNotNull())).write(const PendingOpsCompanion(rejected: Value(null)));
 
   Stream<Txn?> watchTxn(String id) => (select(txns)..where((t) => t.id.equals(id))).watchSingleOrNull();
   Stream<List<TxnItem>> watchItems(String txnId) => (select(txnItems)..where((i) => i.txnId.equals(txnId))).watch();
@@ -350,6 +388,28 @@ class AppDatabase extends _$AppDatabase {
 
   // ---- sync helpers ----
   Future<List<PendingOp>> pendingOpsInOrder() => (select(pendingOps)..orderBy([(p) => OrderingTerm.asc(p.seq)])).get();
+
+  /// The changes to send now: everything waiting except what the server already refused.
+  Future<List<PendingOp>> opsToSend() => (select(pendingOps)
+        ..where((p) => p.rejected.isNull())
+        ..orderBy([(p) => OrderingTerm.asc(p.seq)]))
+      .get();
+
+  /// Sends an entry again: the server turned out not to have it, or to have an older copy.
+  Future<void> requeue(Txn t) => _queue(t.id, t.deletedAt == null ? 'put' : 'delete');
+
+  Future<List<Txn>> allTxns() => select(txns).get();
+
+  /// Spending that counts toward the weekly cap although its category is set to stay out. Before 2.1.3 a category's own
+  /// setting was often not seen when saving. Bills was always handled correctly, and repeating entries have their own switch.
+  Future<List<Txn>> capSuspects() async {
+    final out = {for (final c in await getCategories()) if (c.kind == 'spend' && !c.capDefault && c.name != 'Bills') c.id};
+    if (out.isEmpty) return const [];
+    return (select(txns)
+          ..where((t) => t.direction.equals('spend') & t.source.equals('recurring').not() & t.deletedAt.isNull() & t.countsTowardCap.equals(true) & t.paymentType.equals('spaylater').not() & t.categoryId.isIn(out))
+          ..orderBy([(t) => OrderingTerm.desc(t.spentAt)]))
+        .get();
+  }
 
   /// Only clears the row if it was not replaced by a newer edit while the push was in flight.
   Future<void> clearOp(int seq) => (delete(pendingOps)..where((p) => p.seq.equals(seq))).go();

@@ -29,11 +29,20 @@ object PaymentForce {
     private const val EVENING_ID = 6990
     private const val LATER_MS = 10 * 60 * 1000L
     private const val EVENING_HOUR = 21
-    private val waiting = LinkedHashSet<String>() // detections that arrived while the phone was locked
+    private const val WAITING = "waiting" // detections that arrived while the phone was locked
+    private const val LATERS = "later" // "id:time" of every Later still running
+    private const val NUDGE_ID = 5 // Flutter's "Anything to log today?" (lib/data/notifications.dart)
     private val comebacks = HashSet<String>() // detections already brought back once after being covered
+    private val shown = HashSet<String>() // detections whose card really came up
     const val OPEN_DELAY_MS = 6_000L // lets TNG or the bank app show its confirmation page first
     private const val COMEBACK_MS = 3_000L
+    private const val PROOF_MS = 8_000L // a card that has not shown itself by then was blocked
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // Lists kept on disk, so a restart or Android closing the app does not lose them.
+    private fun prefs(c: Context) = c.getSharedPreferences("cukup_force", Context.MODE_PRIVATE)
+    private fun list(c: Context, key: String): List<String> = (prefs(c).getString(key, "") ?: "").split(',').filter { it.isNotEmpty() }
+    private fun save(c: Context, key: String, l: List<String>) = prefs(c).edit().putString(key, l.joinToString(",")).apply()
 
     /** The card will open by itself for new payments, so the banner can stay quiet. */
     fun willOpen(c: Context): Boolean = DetectCtx.load(c).forced && canOverlay(c)
@@ -58,17 +67,25 @@ object PaymentForce {
         }
         if (!DetectCtx.load(c).forced || !canOverlay(c) || answered(c, id)) return
         if (locked(c)) {
-            synchronized(waiting) { waiting.add(id) }
+            synchronized(this) { save(c, WAITING, (list(c, WAITING) - id) + id) }
             return
         }
-        open(c, id)
+        open(c, listOf(id))
     }
 
-    /** The phone was unlocked: open the newest payment that arrived while it was locked. */
+    /** The phone was unlocked: ask about every payment that arrived while it was locked. Flutter shows one card after another, or a list for three or more. */
     fun unlocked(c: Context) {
-        val ids = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
-        ids.lastOrNull { !answered(c, it) }?.let { open(c, it) }
+        val ids = synchronized(this) { list(c, WAITING).also { if (it.isNotEmpty()) save(c, WAITING, emptyList()) } }.filter { !answered(c, it) }
+        if (ids.isNotEmpty() && willOpen(c)) open(c, ids)
     }
+
+    /** Flutter: the card (or the list) is on the screen, so the banner has done its job. */
+    fun shown(c: Context, id: String) {
+        synchronized(shown) { shown.add(id) }
+        PaymentPrompt.cancel(c, id)
+    }
+
+    fun isShown(id: String): Boolean = synchronized(shown) { id in shown }
 
     /** The Confirm screen was pushed into the background right after opening: bring it back once. */
     fun covered(c: Context, id: String) {
@@ -76,18 +93,25 @@ object PaymentForce {
         ask(c, id, COMEBACK_MS)
     }
 
-    private fun open(c: Context, id: String) {
-        PaymentPrompt.cancel(c, id) // the card replaces the banner
+    private fun open(c: Context, ids: List<String>) {
+        val app = c.applicationContext
         try {
             c.startActivity(
                 Intent(c, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(PaymentPrompt.EXTRA_CONFIRM, id)
+                    .putExtra(PaymentPrompt.EXTRA_CONFIRM, ids.joinToString(","))
                     .putExtra(EXTRA_FORCED, true),
             )
         } catch (e: Exception) {
-            // Android refused: the banner and the Home card still ask
+            // Android refused: the banner below asks instead
         }
+        // Android does not say when it blocks a screen from opening. No sign of the card: drop the banner down properly.
+        main.postDelayed({
+            if (!locked(app)) {
+                val recent = PaymentInbox.recent(app)
+                for (id in ids) if (!isShown(id) && !answered(app, id)) recent.firstOrNull { it.id == id }?.let { PaymentPrompt.show(app, it, quiet = false, loud = true) }
+            }
+        }, PROOF_MS)
     }
 
     private fun alarms(c: Context) = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -100,11 +124,29 @@ object PaymentForce {
 
     /** Later: ask again in about 10 minutes. Inexact, so no exact-alarm permission is needed. */
     fun later(c: Context, id: String) {
+        val at = System.currentTimeMillis() + LATER_MS
+        synchronized(this) { save(c, LATERS, list(c, LATERS).filter { !it.startsWith("$id:") } + "$id:$at") }
+        alarm(c, id, at)
+    }
+
+    private fun alarm(c: Context, id: String, at: Long) {
         try {
-            alarms(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + LATER_MS, broadcast(c, ACTION_RECHECK, PaymentPrompt.notifId(id), id))
+            alarms(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, broadcast(c, ACTION_RECHECK, PaymentPrompt.notifId(id), id))
         } catch (e: Exception) {
             // no alarm: it still waits on Home and in the evening check
         }
+    }
+
+    /** Later ran out. */
+    fun laterDue(c: Context, id: String) {
+        synchronized(this) { save(c, LATERS, list(c, LATERS).filter { !it.startsWith("$id:") }) }
+        ask(c, id)
+    }
+
+    /** The listener (re)started, for example after the phone did: set every running Later again. One that ran out meanwhile comes in 15 seconds. */
+    fun restore(c: Context) {
+        val left = synchronized(this) { list(c, LATERS).filter { !answered(c, it.substringBefore(':')) }.also { save(c, LATERS, it) } }
+        for (e in left) alarm(c, e.substringBefore(':'), maxOf(e.substringAfter(':').toLongOrNull() ?: 0L, System.currentTimeMillis() + 15_000))
     }
 
     private fun kl(): Calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kuala_Lumpur"))
@@ -127,20 +169,34 @@ object PaymentForce {
         }
     }
 
-    /** 9 pm: one notification if any of today's payments are still unanswered. */
+    /** 9 pm: one notification if any payment since 9 pm yesterday is still unanswered. */
     fun evening(c: Context) {
         try {
             val ctx = DetectCtx.load(c)
             if (!ctx.evening) return
             val f = File(c.filesDir, "detected.jsonl")
             val lines = if (f.exists()) f.readLines() else emptyList()
-            val start = kl().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-            val n = PaymentDetect.unansweredBetween(lines, ctx.done, start, start + 24 * 3600 * 1000L)
-            if (n > 0) notifyEvening(c, n)
+            val from = kl().apply { set(Calendar.HOUR_OF_DAY, EVENING_HOUR); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis - 24 * 3600 * 1000L
+            val n = PaymentDetect.unansweredBetween(lines, ctx.done, from, System.currentTimeMillis() + 1)
+            if (n > 0) {
+                notifyEvening(c, n)
+                skipNudge(c)
+            }
         } catch (e: Exception) {
             // skip tonight
         } finally {
             scheduleEvening(c)
+        }
+    }
+
+    /** One reminder an evening is enough: when this check has something to say, tonight's "Anything to log today?" stays away. */
+    private fun skipNudge(c: Context) {
+        try {
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NUDGE_ID)
+            val i = Intent().setClassName(c, "com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver")
+            PendingIntent.getBroadcast(c, NUDGE_ID, i, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let { alarms(c).cancel(it) }
+        } catch (e: Exception) {
+            // both reminders come tonight
         }
     }
 
@@ -155,7 +211,7 @@ object PaymentForce {
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(PaymentPrompt.EXTRA_CONFIRM, LIST),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = if (n == 1) "1 payment not saved today" else "$n payments not saved today"
+        val title = if (n == 1) "1 payment not saved yet" else "$n payments not saved yet"
         val b = Notification.Builder(c, EVENING_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_cukup)
             .setContentTitle(title)
@@ -174,7 +230,7 @@ object PaymentForce {
 class PaymentRecheck : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            PaymentForce.ACTION_RECHECK -> i.getStringExtra("id")?.let { PaymentForce.ask(c, it) }
+            PaymentForce.ACTION_RECHECK -> i.getStringExtra("id")?.let { PaymentForce.laterDue(c, it) }
             PaymentForce.ACTION_EVENING -> PaymentForce.evening(c)
         }
     }

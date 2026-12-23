@@ -2,6 +2,45 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.3.0 (build 18), 23 December 2026
+
+A full read of the code, and everything it turned up.
+
+**Your data**
+- An entry your server refuses is no longer forgotten. It stays in the queue and shows as "needs attention" on Home and in Settings, with the reason and Try again. The first sync after this update also finds and sends entries your server is missing.
+- One entry the server has trouble with no longer holds up the others.
+- A payment is only marked as done when its entry was really saved.
+- A change to the friends ledger made during a sync always reaches the server.
+- Deleting a category moves the shops that used it to Other as well.
+- Long names, receipts with over 100 rows and edited splits are made to fit instead of being refused.
+
+**Your numbers**
+- A category's "stays out of the weekly cap" setting is now always followed, also when you save from the banner. Home asks once about past entries that were counted by mistake.
+- The home-screen widget, reminders and cap rule keep up with your changes while the app is open.
+- A new week starts from zero even if the app was never closed.
+- A discount is spread over the whole bill instead of landing on you.
+- Each week keeps the cap it had, so changing the cap does not rewrite the past.
+
+**Payment card and detection**
+- Two payments close together no longer cover each other: the next card opens when you answer the first. Three or more waiting come as one list with Later for all.
+- If Android blocks the card, the banner drops down instead.
+- Later survives a restart. The 9 pm check covers everything since 9 pm the day before, and the "Anything to log?" nudge stays away when it has something to say.
+- Split bill from a payment goes back to the app you were in, uses the place where you paid, and walking away from it counts as Later.
+- "You paid RM 12, earned 12 points" is a payment. Two wallets with the same amount are two payments. An old notification that comes back is not a new one.
+- Settings > Detect payments shows when it last heard a notification.
+
+**Sign-in, server and storage**
+- Regular use keeps you signed in. If a sign-in does run out, you can keep logging and only sync waits.
+- Receipt photos have their own database (500 MB), and Settings shows how full it is. Photos of entries deleted over 30 days ago are cleared.
+- Receipt reading answers within 12 seconds and moves on from a slow or cut-off model. The offline reader handles "Total (incl. SST)", "Total savings" and "5.00-".
+- A sync is one request instead of eight.
+- Android no longer copies the app's data to a Google backup. Updates only download from your own server.
+
+**Smaller things**
+- Save no longer waits for your location. Receipt photos from a split payment show on the entry. Editing an even split opens the split. Save buttons cannot get stuck or save twice.
+- A deleted friend's share in an old split stays "not yours, not owed".
+- Undo for a removed friend payment. A SPayLater bill can be brought up to date when you buy more. A dot on Settings when an update is ready.
+
 ## 2.1.2 (build 17), 23 December 2026
 
 - The payment card no longer says "Already dealt with" for a payment you just made. It waits for the payment to arrive (up to 5 seconds) and only says that when it really was saved or deleted.

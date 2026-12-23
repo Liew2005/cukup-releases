@@ -5,7 +5,11 @@ import 'receipt_models.dart';
 /// It is deliberately cautious: anything it is unsure about shows up as a low confidence for the user to check.
 /// Understands English, Malay and Chinese receipt words.
 class LocalReceiptParser {
-  static final _priceAtEnd = RegExp(r'^(.*?)\s+(?:RM\s*|MYR\s*)?(-?\d[\d,]*\.\d{2})(?:\s*-)?(?:\s*[A-Za-z]{1,2})?$', caseSensitive: false);
+  static final _priceAtEnd = RegExp(r'^(.*?)\s+(?:RM\s*|MYR\s*)?(-?\d[\d,]*\.\d{2})(\s*-)?(?:\s*[A-Za-z]{1,2})?$', caseSensitive: false);
+  // "Total savings", "Total discount", "Total qty": they say total, but are not what was paid.
+  static final _notTheTotal = RegExp(r'(saving|\bsaved?\b|discount|diskaun|\bqty\b|quantity|total\s+(no\.?\s*(of)?\s*)?items?\b|折扣|优惠|节省)', caseSensitive: false);
+  static final _discountLine = RegExp(r'(discount|diskaun|rebate|折扣|优惠)', caseSensitive: false);
+  static final _taxInside = RegExp(r'(incl|\binc\b|termasuk|含税|含稅)', caseSensitive: false); // "Total (incl. SST)" is still the total
   static final _subtotal = RegExp(r'(sub\s*-?\s*total|小计|小計)', caseSensitive: false);
   static final _total = RegExp(r'(grand\s*total|total\s*(payable|due|amount)?|amount\s*(due|payable)|jumlah|net\s*total|bill\s*total|总计|總計|合计|合計|总额|總額|总数|应付|應付|共计|共計)', caseSensitive: false);
   static final _tax = RegExp(r'(\b(sst|gst|tax|cukai|service\s*charge|svc|s/c)\b|税|稅|服务费|服務費)', caseSensitive: false);
@@ -38,16 +42,22 @@ class LocalReceiptParser {
     var sst = 0;
     var rounding = 0;
     int? total;
+    var saved = 0; // a printed "Total discount", used only when it explains the difference
 
     for (final line in lines) {
       final m = _priceAtEnd.firstMatch(line);
       if (m == null) continue;
       final name = m.group(1)!.trim();
-      final cents = _cents(m.group(2)!);
+      var cents = _cents(m.group(2)!);
+      if (m.group(3) != null) cents = -cents.abs(); // "5.00-" is money off
       if (_subtotal.hasMatch(name)) continue;
+      if (_total.hasMatch(name) && _notTheTotal.hasMatch(name)) {
+        if (_discountLine.hasMatch(name) || name.toLowerCase().contains('sav')) saved = cents.abs();
+        continue;
+      }
       if (_rounding.hasMatch(name)) {
         rounding += cents;
-      } else if (_total.hasMatch(name) && !_tax.hasMatch(name)) {
+      } else if (_total.hasMatch(name) && (!_tax.hasMatch(name) || _taxInside.hasMatch(name))) {
         total = cents; // the last one wins: the final amount to pay
       } else if (_tax.hasMatch(name)) {
         tax += cents;
@@ -59,6 +69,7 @@ class LocalReceiptParser {
       } else if (_payment.hasMatch(name)) {
         continue;
       } else {
+        if (_discountLine.hasMatch(name)) cents = -cents.abs();
         var qty = 1;
         var unit = cents;
         final q = _qtyUnit.firstMatch(name);
@@ -75,6 +86,10 @@ class LocalReceiptParser {
       }
     }
 
+    if (total != null && saved > 0 && items.isNotEmpty) {
+      final over = items.fold<int>(0, (s, i) => s + i.priceCents) + tax + rounding - total;
+      if ((over - saved).abs() <= 5) items.add(ParsedItem('Discount', -saved));
+    }
     final itemsSum = items.fold<int>(0, (s, i) => s + i.priceCents);
     var confidence = 0.65;
     if (items.isEmpty) {

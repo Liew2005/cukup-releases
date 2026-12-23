@@ -19,3 +19,14 @@ database_name = "cukup"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
+# Receipt photos, in a database of their own (src/photos.ts). Made once with: wrangler d1 create cukup-photos
+[[d1_databases]]
+binding = "PHOTOS"
+database_name = "cukup-photos"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations_photos"
+
+# Hourly upkeep of the photos.
+[triggers]
+crons = ["23 * * * *"]
+

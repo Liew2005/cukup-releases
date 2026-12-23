@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/pay_notif.dart';
 import '../data/db.dart';
 import '../data/detected.dart';
+import '../data/forced_cards.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 import '../core/pay_types.dart';
@@ -14,6 +15,7 @@ import 'category_picker.dart';
 import 'payment_picker.dart';
 import 'chips.dart';
 import 'dup_dialog.dart';
+import 'once.dart';
 
 const _cardTypes = {'credit_card': 'Credit card', 'debit': 'Debit'};
 
@@ -117,7 +119,11 @@ class _DetectedRow extends ConsumerWidget {
       return;
     }
     if (!await confirmNotDuplicate(context, ref, merchant: d.merchant, amountCents: d.cents, date: d.date)) return;
-    await c.save(d);
+    if (!await c.save(d) && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('Not saved: categories have not loaded yet. The payment is still here. Try again in a moment.')));
+    }
   }
 
   @override
@@ -142,6 +148,84 @@ class _DetectedRow extends ConsumerWidget {
   }
 }
 
+/// Three or more payments to ask about at once, for example after a while with the phone locked: one list instead of
+/// card after card. Only an answer to each, or Later for all, closes it.
+class WaitingPage extends ConsumerStatefulWidget {
+  const WaitingPage({super.key});
+  @override
+  ConsumerState<WaitingPage> createState() => _WaitingPageState();
+}
+
+class _WaitingPageState extends ConsumerState<WaitingPage> {
+  late final ForcedCards _cards = ref.read(forcedCardsProvider);
+  bool _loading = true;
+  bool _left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cards;
+    Future.microtask(() async {
+      final c = ref.read(detectedProvider.notifier);
+      for (final id in _cards.waiting) {
+        await c.find(id);
+        cardShown(id);
+      }
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (_mine(ref.read(detectedProvider)).isEmpty) _leave();
+    });
+  }
+
+  @override
+  void dispose() {
+    if (!_left) _cards.listDone();
+    super.dispose();
+  }
+
+  List<Detected> _mine(List<Detected> all) => [for (final d in all) if (_cards.waiting.contains(d.id)) d];
+
+  void _leave() {
+    if (_left || !mounted) return;
+    _left = true;
+    _cards.listDone();
+    if (context.canPop()) context.pop();
+    leaveToPreviousApp();
+  }
+
+  Future<void> _laterAll(List<Detected> list) async {
+    for (final d in list) {
+      await askAgainLater(d.id);
+    }
+    _leave();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(detectedProvider, (_, next) {
+      if (!_loading && _mine(next).isEmpty) _leave();
+    });
+    final list = _mine(ref.watch(detectedProvider));
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: Brand.paper,
+        body: SafeArea(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 24, 12, 24), children: [
+            Text(_loading ? 'You made some payments' : 'You made ${list.length} payments. Save them?', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const Text('Tap one to check it or split it. Nothing is recorded until you tap Save.', style: TextStyle(fontSize: 13, color: Brand.muted)),
+            const SizedBox(height: 8),
+            if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: Brand.forest))),
+            for (final d in list) _DetectedRow(d, key: ValueKey(d.id)),
+            const SizedBox(height: 16),
+            Center(child: TextButton(onPressed: _loading ? null : () => _laterAll(list), style: TextButton.styleFrom(foregroundColor: Brand.muted, minimumSize: const Size(48, 44)), child: const Text('Later for all (ask again in 10 min)', style: TextStyle(fontWeight: FontWeight.w600)))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// The sheet that opens when you tap a detected payment (on the banner or the Home card):
 /// amount, shop, category, how it was paid and whether it counts toward the week. Save or Delete.
 class ConfirmPage extends ConsumerStatefulWidget {
@@ -155,7 +239,8 @@ class ConfirmPage extends ConsumerStatefulWidget {
   ConsumerState<ConfirmPage> createState() => _ConfirmPageState();
 }
 
-class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingObserver {
+class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingObserver, Once {
+  late final ForcedCards _cards = ref.read(forcedCardsProvider);
   final _amount = TextEditingController();
   bool _answered = false; // saved or deleted earlier, so Already dealt with is true
   bool _leaving = false; // Save, Delete, Later or Split bill was tapped: leaving the app is on purpose
@@ -176,6 +261,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
   void initState() {
     super.initState();
     if (widget.forced) WidgetsBinding.instance.addObserver(this);
+    _cards; // looked up now: it is needed in dispose, when ref is gone
     Future.microtask(_load);
   }
 
@@ -183,9 +269,10 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
   /// showed another page on top. Android brings it back once, a few seconds later.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s != AppLifecycleState.paused || _leaving || _d == null) return;
+    if (s != AppLifecycleState.paused || _leaving || (_d == null && !_loading)) return; // still loading counts as open
     if (DateTime.now().difference(_openedAt).inSeconds > 20) return;
     _leaving = true;
+    _cards.closed(widget.id);
     ref.read(detectedProvider.notifier).reportCovered(widget.id);
     if (mounted) context.pop(); // it opens fresh when it comes back
   }
@@ -193,6 +280,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
   @override
   void dispose() {
     if (widget.forced) WidgetsBinding.instance.removeObserver(this);
+    if (widget.forced && !_leaving) _cards.closed(widget.id); // swept away by something else: do not block the next card
     _amount.dispose();
     _shop.dispose();
     _note.dispose();
@@ -207,6 +295,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
     var answered = false;
     for (var tries = 0; tries < 6; tries++) {
       await c.refresh(); // the banner may have been tapped while the app was closed
+      if (!mounted) return;
       d = ref.read(detectedProvider).where((x) => x.id == widget.id).firstOrNull;
       if (d != null) break;
       if (await c.isAnswered(widget.id)) {
@@ -229,9 +318,15 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
         _method = d.card ?? c.methodFor(d) ?? payTypeLabels[_pay];
       }
     });
+    if (widget.forced && d != null) cardShown(widget.id);
   }
 
-  Future<void> _save(List<Cat> cats) async {
+  Future<void> _save(List<Cat> cats) => once(() => _saveNow(cats), failed: () {
+        _saving = false;
+        _error = saveFailed;
+      });
+
+  Future<void> _saveNow(List<Cat> cats) async {
     final d = _d!;
     final cents = parseCents(_amount.text);
     final shop = _shop.text.trim();
@@ -256,35 +351,52 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
       return;
     }
     final catName = cats.where((c) => c.id == catId).firstOrNull?.name;
-    await ref.read(detectedProvider.notifier).save(
+    final saved = await ref.read(detectedProvider.notifier).save(
           d,
           ConfirmChoice(merchant: shop, cents: cents, categoryId: _catTouched || shop != d.merchant ? catId : null, paymentType: _pay, paymentMethod: _method, note: _note.text.trim(), countsTowardCap: _capOverride ?? capDefault(catName)),
         );
+    if (!saved) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Not saved: categories have not loaded yet. Try again in a moment.';
+        });
+      }
+      return;
+    }
     _close();
   }
 
-  Future<void> _delete() async {
-    await ref.read(detectedProvider.notifier).dismiss(_d!);
-    _close();
-  }
+  Future<void> _delete() => once(() async {
+        await ref.read(detectedProvider.notifier).dismiss(_d!);
+        _close();
+      }, failed: () => _error = 'Could not delete. Try again.');
 
-  /// Done: back to where you were. Opened by itself, that is the app you were using before the payment.
+  /// Done: back to where you were. Opened by itself, that is the next payment waiting, or the app you were using before.
   void _close() {
     _leaving = true;
-    if (mounted) context.pop();
-    if (widget.forced) leaveToPreviousApp();
+    if (!mounted) return;
+    if (!widget.forced) return context.pop();
+    final next = _cards.next(widget.id);
+    if (next != null) {
+      context.pushReplacement(next);
+    } else {
+      if (context.canPop()) context.pop();
+      leaveToPreviousApp();
+    }
   }
 
   Future<void> _later() async {
-    _leaving = true;
     await askAgainLater(widget.id);
-    if (mounted) context.pop();
+    _close();
   }
 
-  /// Split bill: the camera for the receipt, then Check and save with this payment filled in.
+  /// Split bill: the camera for the receipt, then Check and save with this payment filled in. On the card that opened by
+  /// itself the Later reminder is set first, so walking away from the split is never the end of it.
   void _split() {
     _leaving = true; // the camera opens next
-    context.pushReplacement('/split/${widget.id}');
+    if (widget.forced) askAgainLater(widget.id);
+    context.pushReplacement('/split/${widget.id}${widget.forced ? '?forced=1' : ''}');
   }
 
   @override

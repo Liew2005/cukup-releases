@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/format.dart';
 import '../core/month_review.dart';
 import '../core/time.dart';
+import '../data/carry.dart' show capWeekPrefix;
 import '../data/db.dart';
 import '../data/ledger.dart';
 import '../data/providers.dart';
@@ -22,12 +23,16 @@ class MonthReviewPage extends ConsumerStatefulWidget {
 class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
   late String _month = widget.month ?? todayKL().substring(0, 7);
   Map<String, int> _sweeps = const {};
+  Map<String, int> _caps = const {}; // the cap each week had
 
   @override
   void initState() {
     super.initState();
     ref.read(dbProvider).kvPrefix('sweep.').then((m) {
       if (mounted) setState(() => _sweeps = {for (final e in m.entries) e.key.substring(6): int.tryParse(e.value) ?? 0});
+    });
+    ref.read(dbProvider).kvPrefix(capWeekPrefix).then((m) {
+      if (mounted) setState(() => _caps = {for (final e in m.entries) if (int.tryParse(e.value) != null) e.key.substring(capWeekPrefix.length): int.parse(e.value)});
     });
   }
 
@@ -56,7 +61,7 @@ class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
     final names = {for (final c in cats) c.id: c.name};
     final cap = ref.watch(capCentsProvider).asData?.value ?? 0;
     final owed = ref.watch(ledgerProvider).totalOwed;
-    final r = reviewMonth(txns, _month, capCents: cap, today: today, sweeps: _sweeps);
+    final r = reviewMonth(txns, _month, capCents: cap, today: today, sweeps: _sweeps, caps: _caps);
     final running = _month == thisMonth;
     final change = r.changeCents;
     const h = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Brand.muted, letterSpacing: 0.4);

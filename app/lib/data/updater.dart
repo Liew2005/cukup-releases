@@ -27,7 +27,11 @@ Map<String, String> _signedIn(String? token) => token == null ? const {} : {'Aut
 /// The token the update download needs (the API client keeps it after sign-in).
 String? updateToken(WidgetRef ref) => ref.read(authStoreProvider).token;
 
-/// Checks your server once per launch. Null means up to date, no feed set, signed out, or no connection.
+DateTime? _checkedAt; // the last check that reached the server
+
+bool updateCheckDue() => _checkedAt == null || DateTime.now().difference(_checkedAt!) > const Duration(hours: 24);
+
+/// Checks your server when the app starts and then about once a day. Null means up to date, no feed set, signed out, or no connection.
 final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
   if (updateFeed.isEmpty) return null;
   final token = ref.read(authStoreProvider).token;
@@ -35,6 +39,7 @@ final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
   try {
     final current = await ref.watch(appVersionProvider.future);
     final res = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8), responseType: ResponseType.plain, headers: _signedIn(token))).get<Object?>(updateFeed);
+    _checkedAt = DateTime.now();
     return newerThan(current.build, parseUpdate(decodeFeed(res.data)));
   } catch (_) {
     return null;
@@ -43,6 +48,7 @@ final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
 
 /// Downloads the update and hands it to the Android installer. Returns a message when something needs the user's attention.
 Future<String?> downloadAndInstall(UpdateInfo u, String? token, void Function(double) onProgress) async {
+  if (!u.apkUrl.startsWith('$apiBase/')) return 'This update does not point at your server, so it was not downloaded.'; // the sign-in goes nowhere else
   try {
     final dir = await getTemporaryDirectory();
     final path = '${dir.path}/cukup-update.apk';

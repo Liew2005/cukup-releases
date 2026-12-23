@@ -15,6 +15,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _pw = TextEditingController();
   final _code = TextEditingController();
   bool _needsCode = false;
+  bool _askedServer = false; // whether it wants a code: unknown when this page opened offline
   bool _busy = false;
   bool _show = false;
   String? _error;
@@ -22,13 +23,26 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void initState() {
     super.initState();
-    ref.read(apiProvider).totpRequired().then((v) {
-      if (mounted) setState(() => _needsCode = v);
+    _askAboutCode();
+  }
+
+  Future<void> _askAboutCode() async {
+    final v = await ref.read(apiProvider).totpRequired();
+    if (v == null || !mounted) return;
+    setState(() {
+      _askedServer = true;
+      _needsCode = v;
     });
   }
 
   Future<void> _submit() async {
     if (_pw.text.isEmpty || _busy) return;
+    if (!_askedServer) {
+      setState(() => _busy = true);
+      await _askAboutCode();
+      if (!mounted) return;
+      setState(() => _busy = false);
+    }
     if (_needsCode && _code.text.replaceAll(' ', '').length != 6) {
       setState(() => _error = 'Enter the 6-digit code from your authenticator app.');
       return;
@@ -112,6 +126,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ],
               const SizedBox(height: 16),
               FilledButton(onPressed: _busy ? null : _submit, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Brand.paper)) : const Text('Sign in')),
+              if (Navigator.of(context).canPop())
+                Center(child: TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Not now', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)))),
               const Spacer(flex: 3),
             ],
           ),

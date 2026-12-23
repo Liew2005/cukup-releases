@@ -1,5 +1,5 @@
 ﻿import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../theme/theme.dart';
@@ -56,21 +56,4 @@ class AppShell extends StatelessWidget {
   }
 }
 
-class ComingSoon extends ConsumerWidget {
-  const ComingSoon({super.key, required this.title, required this.note});
-  final String title;
-  final String note;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Text(note, textAlign: TextAlign.center, style: const TextStyle(color: Brand.muted)),
-            ]),
-          ),
-        ),
-      );
-}
+

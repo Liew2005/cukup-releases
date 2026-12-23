@@ -83,6 +83,9 @@ class NotificationService {
     return tz.TZDateTime(tz.local, d.year, d.month, d.day, hour);
   }
 
+  /// The evening nudge comes after the 9 pm check of detected payments, which cancels it when it has something to say.
+  tz.TZDateTime _nudgeAt(String ymdDate) => _at9(ymdDate, 21).add(const Duration(minutes: 20));
+
   /// The 1st of every month, 9am: how last month went. Tapping it opens Month in review on last month.
   Future<void> _scheduleMonthly() async {
     final now = tz.TZDateTime.now(tz.local);
@@ -205,19 +208,19 @@ class NotificationService {
     return rows.first.read<int>('c') > 0;
   }
 
-  /// 9pm nudge, only on a day with nothing logged. It is a single notification for the next
+  /// Evening nudge, only on a day with nothing logged. It is a single notification for the next
   /// evening that qualifies; every save reschedules it, so logging anything cancels it.
   Future<void> _scheduleDaily() async {
     final now = tz.TZDateTime.now(tz.local);
     var day = todayKL();
-    if (!_at9(day, 21).isAfter(now) || await _loggedOn(day) || await _db.getKv('meta.nudge_day') == day) day = addDays(day, 1);
+    if (!_nudgeAt(day).isAfter(now) || await _loggedOn(day) || await _db.getKv('meta.nudge_day') == day) day = addDays(day, 1);
     // Sunday evening already has the weekly summary.
     if (parseYmd(day).weekday == DateTime.sunday && await isOn('weekly')) day = addDays(day, 1);
     await _plugin.zonedSchedule(
       id: _dailyId,
       title: 'Anything to log today?',
       body: 'Nothing logged yet today. Tap to add it in a few seconds.',
-      scheduledDate: _at9(day, 21),
+      scheduledDate: _nudgeAt(day),
       notificationDetails: _details,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );

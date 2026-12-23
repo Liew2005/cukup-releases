@@ -83,7 +83,12 @@ Future<bool> deleteCategory(BuildContext context, WidgetRef ref, Cat cat) async 
     ),
   );
   if (ok != true || !context.mounted) return false;
-  final done = await runCategoryChange(context, ref, (api) => api.deleteCategory(cat.id), done: '${cat.name} deleted. Its entries are now in $to.');
+  final db = ref.read(dbProvider);
+  final done = await runCategoryChange(context, ref, (api) async {
+    final fallback = (await db.getCategories()).where((c) => c.name == to).firstOrNull;
+    await api.deleteCategory(cat.id);
+    if (fallback != null) await db.moveRules(cat.id, fallback.id); // its shops go to the same place as its entries
+  }, done: '${cat.name} deleted. Its entries are now in $to.');
   if (done) ref.read(syncProvider.notifier).run(); // brings the moved entries down
   return done;
 }

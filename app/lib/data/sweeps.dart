@@ -5,6 +5,7 @@ import '../core/guards.dart';
 import '../core/time.dart';
 import 'carry.dart';
 import 'providers.dart';
+import 'today.dart';
 
 /// Week-end sweep: money you did not spend under last week's cap, moved toward a savings goal.
 /// Stored on this phone only (like merchant rules): `sweep.<monday>` = cents swept, `sweepskip.<monday>`, `goal.name`, `goal.target_cents`.
@@ -24,7 +25,7 @@ final sweepProvider = FutureProvider.autoDispose<SweepState>((ref) async {
   ref.watch(sweepTickProvider);
   ref.watch(weekSpentProvider); // re-check when entries change
   final db = ref.read(dbProvider);
-  final lastMonday = addDays(mondayOf(todayKL()), -7);
+  final lastMonday = addDays(mondayOf(ref.watch(todayProvider)), -7);
   final name = await db.getKv('goal.name');
   final target = int.tryParse(await db.getKv('goal.target_cents') ?? '') ?? 0;
   final saved = (await db.kvValuesWithPrefix('sweep.')).fold<int>(0, (s, v) => s + (int.tryParse(v) ?? 0));

@@ -8,8 +8,10 @@ import '../data/carry.dart';
 import '../data/providers.dart';
 import '../data/recurring_poster.dart';
 import '../data/share_import.dart';
-import '../data/widget_sync.dart';
+import '../data/today.dart';
+import '../data/updater.dart';
 import '../theme/theme.dart';
+import 'cap_fix_card.dart';
 import 'confirm_sheet.dart';
 import 'friends_page.dart';
 import 'sweep_cards.dart';
@@ -27,18 +29,18 @@ class _HomePageState extends ConsumerState<HomePage> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      ref.read(notificationsProvider); // starts reminders
-      ref.read(capRuleProvider); // which categories stay out of the weekly cap
-      ref.read(widgetSyncProvider); // keeps the home-screen widget current
-      ref.read(shareImportProvider); // screenshots shared from TnG or the bank
-      await postDueRecurring(ref.read(dbProvider)).catchError((_) => 0); // works offline; sync pushes the result
+      ref.read(shareImportProvider); // screenshots shared from TnG or the bank (the other jobs are held in app.dart)
+      final db = ref.read(dbProvider);
+      await postDueRecurring(db).catchError((_) => 0); // works offline; sync pushes the result
+      await db.retryRejected(); // an update may have fixed what the server refused
+      if (!mounted) return;
       ref.read(syncProvider.notifier).run();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final today = todayKL();
+    final today = ref.watch(todayProvider);
     final info = ref.watch(capInfoProvider).asData?.value;
     final cap = info?.effective ?? ref.watch(capCentsProvider).asData?.value ?? 25000;
     final carried = info?.carried ?? 0;
@@ -46,6 +48,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     final recent = ref.watch(recentTxnsProvider).asData?.value ?? const [];
     final sync = ref.watch(syncProvider);
     final pending = ref.watch(pendingCountProvider).asData?.value ?? 0;
+    final refused = ref.watch(rejectedProvider).asData?.value.length ?? 0;
+    final expired = ref.watch(authProvider) == AuthStatus.expired;
+    final updateReady = ref.watch(updateProvider).asData?.value != null;
     final left = cap - spent;
     final over = left < 0;
     final days = daysToWeekEnd(today);
@@ -66,8 +71,25 @@ class _HomePageState extends ConsumerState<HomePage> {
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('Week of ${shortDate(mondayOf(today))}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Brand.muted)),
               Row(children: [
-                Text(status, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sync.error != null ? Brand.danger : Brand.muted)),
-                IconButton(icon: const Icon(Icons.tune_rounded), tooltip: 'Settings', onPressed: () => context.push('/settings')),
+                if (expired)
+                  TextButton(
+                    onPressed: () => context.push('/login'),
+                    style: TextButton.styleFrom(foregroundColor: Brand.danger, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: const Text('Sign in to sync', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  )
+                else if (refused > 0)
+                  TextButton(
+                    onPressed: () => context.push('/attention'),
+                    style: TextButton.styleFrom(foregroundColor: Brand.danger, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: Text(refused == 1 ? '1 entry needs attention' : '$refused entries need attention', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  )
+                else
+                  Text(status, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sync.error != null ? Brand.danger : Brand.muted)),
+                IconButton(
+                  icon: Badge(isLabelVisible: updateReady, backgroundColor: Brand.amber, smallSize: 9, child: const Icon(Icons.tune_rounded)),
+                  tooltip: updateReady ? 'Settings (an update is ready)' : 'Settings',
+                  onPressed: () => context.push('/settings'),
+                ),
               ]),
             ]),
             const SizedBox(height: 14),
@@ -87,6 +109,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
             const SizedBox(height: 22),
             const DetectedCard(),
+            const CapFixCard(),
             const SweepOfferCard(),
             WeekBars(daily: ref.watch(weekDailyProvider).asData?.value ?? const {}, capCents: cap, today: today),
             const SizedBox(height: 22),

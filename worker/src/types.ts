@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 
 export interface Env {
   DB: D1Database;
+  PHOTOS?: D1Database; // receipt photos, in a database of their own so they can never fill up the one with your entries
   JWT_SECRET: string;
   APP_PASSWORD_HASH: string;
   TOTP_SECRET?: string; // base32; when set, login also needs the 6-digit code from the authenticator app

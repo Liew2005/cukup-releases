@@ -74,7 +74,18 @@ Future<File?> photoFor(ApiClient api, String txnId) async {
   }
 }
 
-Future<bool> hasLocalPhoto(String txnId) async => (await _fileFor(txnId)).exists();
+/// Clears photos on this phone whose entry was deleted over 30 days ago. The server does the same with its copies.
+Future<void> clearOldPhotos(AppDatabase db) async {
+  try {
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30)).toIso8601String();
+    await for (final f in (await _dir()).list()) {
+      if (f is! File || !f.path.endsWith('.jpg')) continue;
+      final name = f.uri.pathSegments.last;
+      final t = await db.getTxn(name.substring(0, name.length - 4));
+      if (t?.deletedAt != null && t!.deletedAt!.compareTo(cutoff) < 0) await f.delete();
+    }
+  } catch (_) {}
+}
 
 /// Bytes to upload for a queued photo, or null when it is gone.
 Future<List<int>?> photoBytes(String txnId) async {

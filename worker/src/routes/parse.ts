@@ -1,6 +1,6 @@
 ﻿import { Hono } from 'hono';
 import { HttpError, type AppEnv } from '../types';
-import { bad, normalizeMerchant, readJson, todayKL } from '../util';
+import { bad, readJson, todayKL } from '../util';
 import { RECEIPT_SCHEMA, reconcile, systemPrompt } from '../receipt';
 
 export const parse = new Hono<AppEnv>();
@@ -8,11 +8,27 @@ export const parse = new Hono<AppEnv>();
 // Tried in order. A model that is missing, rate-limited or overloaded falls through to the next.
 const DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 const FALLTHROUGH = new Set([404, 429, 500, 503]);
+const TOTAL_MS = 12_000; // the app waits 15 seconds, so an answer after this is wasted
+const PER_MODEL_MS = 8_000;
+const MIN_TRY_MS = 1_500; // not worth starting another model with less time left
 
-async function callGemini(env: AppEnv['Bindings'], model: string, system: string, text: string): Promise<{ status: number; body: unknown }> {
+type Reply = { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[] };
+
+/** The JSON object in a model's reply, or null when it was cut off or is not usable. */
+function readReply(body: unknown): Record<string, unknown> | null {
+  try {
+    const first = (body as Reply).candidates?.[0];
+    const json = JSON.parse(first?.content?.parts?.map((p) => p.text ?? '').join('') ?? '');
+    return typeof json === 'object' && json !== null && !Array.isArray(json) ? (json as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function callGemini(env: AppEnv['Bindings'], model: string, system: string, text: string, ms: number): Promise<{ status: number; body: unknown }> {
   const base = env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com';
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  const timer = setTimeout(() => ctrl.abort(), ms);
   try {
     const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -21,7 +37,7 @@ async function callGemini(env: AppEnv['Bindings'], model: string, system: string
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: `<receipt_text>\n${text}\n</receipt_text>` }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json', responseSchema: RECEIPT_SCHEMA },
+        generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: RECEIPT_SCHEMA },
       }),
     });
     let body: unknown = null;
@@ -49,13 +65,17 @@ parse.post('/', async (c) => {
 
   const models = c.env.GEMINI_MODEL ? [c.env.GEMINI_MODEL] : DEFAULT_MODELS;
   let used = '';
-  let candidate: unknown = null;
+  let raw: Record<string, unknown> | null = null;
+  let unusable = false;
   let lastStatus = 0;
   let lastDetail = '';
+  const deadline = Date.now() + TOTAL_MS;
   for (const model of models) {
+    const left = deadline - Date.now();
+    if (left < MIN_TRY_MS) break;
     let r;
     try {
-      r = await callGemini(c.env, model, system, text);
+      r = await callGemini(c.env, model, system, text, Math.min(left, PER_MODEL_MS));
     } catch {
       lastStatus = 504; // timeout or network error: try the next model
       continue;
@@ -63,41 +83,30 @@ parse.post('/', async (c) => {
     lastStatus = r.status;
     lastDetail = JSON.stringify((r.body as { error?: unknown } | null)?.error ?? '').slice(0, 300);
     if (r.status === 200) {
-      used = model;
-      candidate = r.body;
-      break;
+      raw = readReply(r.body);
+      if (raw) {
+        used = model;
+        break;
+      }
+      unusable = true; // cut off or not JSON: another model may manage it
+      continue;
     }
     if (!FALLTHROUGH.has(r.status)) break; // bad key or bad request: another model will not help
   }
-  if (!used) {
+  if (!raw && unusable) throw new HttpError(502, 'parse_failed', 'The receipt reader gave an unusable answer. Enter it by hand or try again.');
+  if (!raw) {
     const code = lastStatus === 429 ? 'rate_limited' : 'parse_unavailable';
     console.error('gemini failed, last status', lastStatus, lastDetail);
     throw new HttpError(lastStatus === 429 ? 429 : 502, code, 'Could not read the receipt right now. Enter it by hand or try again.');
   }
 
-  let raw: Record<string, unknown>;
-  try {
-    const parts = (candidate as { candidates?: { content?: { parts?: { text?: string }[] } }[] }).candidates?.[0]?.content?.parts;
-    const json = JSON.parse(parts?.map((p) => p.text ?? '').join('') ?? '');
-    if (typeof json !== 'object' || json === null || Array.isArray(json)) throw new Error('not an object');
-    raw = json as Record<string, unknown>;
-  } catch {
-    throw new HttpError(502, 'parse_failed', 'The receipt reader gave an unusable answer. Enter it by hand or try again.');
-  }
 
   const result = reconcile(raw, todayKL());
 
-  // Category: a learned merchant rule beats the model's guess.
+  // Category: the model's guess. The phone knows which category you use for each shop, and its choice wins.
   let category_id: number | null = null;
-  let category_source: 'rule' | 'ai' | null = null;
-  if (result.merchant) {
-    const rule = await c.env.DB.prepare('SELECT category_id FROM merchant_rules WHERE merchant_key = ?').bind(normalizeMerchant(result.merchant)).first<{ category_id: number }>();
-    if (rule) {
-      category_id = rule.category_id;
-      category_source = 'rule';
-    }
-  }
-  if (category_id === null && result.category_hint) {
+  let category_source: 'ai' | null = null;
+  if (result.category_hint) {
     const hit = cats.results.find((r) => r.name.toLowerCase() === result.category_hint!.toLowerCase());
     if (hit) {
       category_id = hit.id;

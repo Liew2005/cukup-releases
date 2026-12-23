@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
 import 'app_state.dart';
-import 'ledger.dart' show syncLedger;
+import 'ledger.dart' show ledgerStamp, syncLedger;
 import 'location.dart' show fillMissingPlaces;
 import 'receipt_photos.dart' show photoBytes;
 import 'notifications.dart';
@@ -14,7 +15,9 @@ import 'recurring_poster.dart';
 import 'scan_service.dart';
 import 'sweeps.dart' show sweepTickProvider;
 import 'db.dart';
+import 'today.dart';
 import '../core/cap_rule.dart';
+import '../core/push_body.dart';
 import '../core/time.dart';
 
 final dbProvider = Provider<AppDatabase>((ref) {
@@ -25,7 +28,8 @@ final dbProvider = Provider<AppDatabase>((ref) {
 
 final authStoreProvider = Provider<AuthStore>((ref) => AuthStore());
 
-enum AuthStatus { unknown, signedOut, signedIn }
+/// expired: the server no longer accepts the sign-in. Everything on the phone keeps working; only sync waits.
+enum AuthStatus { unknown, signedOut, signedIn, expired }
 
 class AuthController extends Notifier<AuthStatus> {
   @override
@@ -49,12 +53,17 @@ class AuthController extends Notifier<AuthStatus> {
     await ref.read(authStoreProvider).clear();
     state = AuthStatus.signedOut;
   }
+
+  /// The server turned the sign-in down.
+  void expire() {
+    if (state == AuthStatus.signedIn) state = AuthStatus.expired;
+  }
 }
 
 final authProvider = NotifierProvider<AuthController, AuthStatus>(AuthController.new);
 
 final apiProvider = Provider<ApiClient>((ref) {
-  return ApiClient(ref.read(authStoreProvider), onUnauthorized: () => ref.read(authProvider.notifier).logout());
+  return ApiClient(ref.read(authStoreProvider), onUnauthorized: () => ref.read(authProvider.notifier).expire());
 });
 
 final scanServiceProvider = Provider<ScanService>((ref) => ScanService(ref.read(apiProvider)));
@@ -83,6 +92,11 @@ class SyncController extends Notifier<SyncState> {
     return const SyncState();
   }
 
+  /// Nothing is left to show it to when the app closed in the middle of a sync.
+  void _show(SyncState Function() next) {
+    if (ref.mounted) state = next();
+  }
+
   /// Push local changes, then pull. Safe to call often; overlapping calls are merged.
   Future<void> run() async {
     if (_busy) {
@@ -97,35 +111,56 @@ class SyncController extends Notifier<SyncState> {
         await _pushAll();
         await _pull();
         if (await postDueRecurring(ref.read(dbProvider)) > 0) _again = true; // push what was just posted
-        if (await fillMissingPlaces(ref.read(dbProvider)) > 0) _again = true; // push the place names just found
-      } while (_again);
-      state = state.copyWith(running: false, lastSyncAt: DateTime.now(), clearError: true);
+      } while (_again && ref.mounted);
+      _show(() => state.copyWith(running: false, lastSyncAt: DateTime.now(), clearError: true));
     } on ApiException catch (e) {
-      state = state.copyWith(running: false, error: e.isNetwork ? 'Offline' : e.message);
+      _show(() => state.copyWith(running: false, error: e.status == 401 ? 'Sign in to sync' : e.isNetwork ? 'Offline' : (e.isTemporary ? 'Server is busy, will try again' : e.message)));
     } catch (e) {
-      state = state.copyWith(running: false, error: 'Sync failed');
+      _show(() => state.copyWith(running: false, error: 'Sync failed'));
     } finally {
       _busy = false;
+    }
+    _namePlaces();
+  }
+
+  bool _naming = false;
+
+  /// Looks up place names after a sync, on its own, so slow lookups never hold up your entries.
+  Future<void> _namePlaces() async {
+    if (_naming || !ref.mounted) return;
+    _naming = true;
+    try {
+      if (await fillMissingPlaces(ref.read(dbProvider)) > 0 && ref.mounted) run(); // send the names just found
+    } catch (_) {
+      // the app closed, or the database did: next time
+    } finally {
+      _naming = false;
     }
   }
 
   Future<void> _pushAll() async {
     final db = ref.read(dbProvider);
     final api = ref.read(apiProvider);
-    for (final op in await db.pendingOpsInOrder()) {
+    ApiException? trouble; // one change the server choked on must not hold up the rest; two in a row and it is the server
+    for (final op in await db.opsToSend()) {
       try {
         if (op.entityId.startsWith(AppDatabase.photoOpPrefix)) {
           final id = op.entityId.substring(AppDatabase.photoOpPrefix.length);
           if (op.op == 'delete') {
             await api.deleteReceipt(id);
+          } else if (await db.hasPending(id)) {
+            continue; // its entry has not gone up (or was refused): the photo waits for it without asking the server each time
           } else {
             final bytes = await photoBytes(id);
-            if (bytes != null) {
+            final entry = await db.getTxn(id);
+            if (bytes != null && entry != null && entry.deletedAt == null) {
               try {
                 await api.putReceipt(id, bytes);
               } on ApiException catch (e) {
-                if (e.status == 404) continue; // the entry is not on the server yet; keep the photo queued for the next sync
-                rethrow;
+                if (e.status != 404) rethrow;
+                await db.requeue(entry); // the server does not have the entry after all: send it, then the photo
+                _again = true;
+                continue;
               }
             }
           }
@@ -136,7 +171,7 @@ class SyncController extends Notifier<SyncState> {
           } else {
             final b = await db.getBill(id);
             if (b != null) {
-              await api.putBill(id, {'name': b.name, 'kind': b.kind, 'due_date': b.dueDate, 'amount_cents': b.amountCents, 'paid_at': b.paidAt});
+              await api.putBill(id, {'name': clip(b.name, 120), 'kind': b.kind, 'due_date': b.dueDate, 'amount_cents': b.amountCents, 'paid_at': b.paidAt});
             }
           }
         } else if (op.entityId.startsWith(AppDatabase.recurringOpPrefix)) {
@@ -147,12 +182,12 @@ class SyncController extends Notifier<SyncState> {
             final r = await db.getRecurring(id);
             if (r != null) {
               await api.putRecurring(id, {
-                'title': r.title,
+                'title': clip(r.title, 120),
                 'direction': r.direction,
                 'amount_cents': r.amountCents,
                 'category_id': r.categoryId,
                 'payment_type': r.paymentType,
-                'payment_method': r.paymentMethod,
+                'payment_method': clipOrNull(r.paymentMethod, 40),
                 'day_of_month': r.dayOfMonth,
                 'counts_toward_cap': r.countsTowardCap ? 1 : 0,
                 'active': r.active ? 1 : 0,
@@ -164,61 +199,61 @@ class SyncController extends Notifier<SyncState> {
           await api.deleteTransaction(op.entityId);
         } else {
           final t = await db.getTxn(op.entityId);
-          if (t != null) await api.putTransaction(t.id, _body(t, await db.getItems(t.id)));
+          if (t != null) await api.putTransaction(t.id, txnBody(await db.withKnownCategory(t), await db.getItems(t.id)));
         }
         await db.clearOp(op.seq);
       } on ApiException catch (e) {
-        if (e.isNetwork || e.status == 401) rethrow; // try again later
-        // The server says this change is invalid. Retrying forever would block everything behind it.
-        await db.clearOp(op.seq);
-        state = state.copyWith(error: 'One change was rejected: ${e.message}');
+        if (e.status >= 500 && trouble == null) {
+          trouble = e;
+          continue;
+        }
+        if (e.isTemporary || e.status == 401) rethrow; // try again later
+        // The server says this change is invalid. It is set aside with the reason, so it does not block what is behind it
+        // and is not forgotten: Settings > Sync shows it until it goes through.
+        await db.rejectOp(op.seq, e.message);
       }
     }
+    if (trouble != null) throw trouble;
   }
 
-  Map<String, dynamic> _body(Txn t, List<TxnItem> items) => {
-        'spent_at': t.spentAt,
-        'merchant': t.merchant,
-        'amount_cents': t.amountCents,
-        'receipt_total_cents': t.receiptTotalCents,
-        'tax_cents': t.taxCents,
-        'direction': t.direction,
-        'category_id': t.categoryId,
-        'payment_type': t.paymentType,
-        'payment_method': t.paymentMethod,
-        'counts_toward_cap': t.countsTowardCap ? 1 : 0,
-        'note': t.note,
-        'source': t.source,
-        'reference': t.reference,
-        'confidence': t.confidence,
-        'created_at': t.createdAt,
-        'updated_at': t.updatedAt,
-        'deleted_at': t.deletedAt,
-        'lat': t.lat,
-        'lng': t.lng,
-        'place': t.place,
-        'items': [for (final i in items) {'id': i.id, 'name': i.name, 'price_cents': i.priceCents, 'included': i.included}],
-      };
+  /// Once per install: compares every entry on this phone with the server's list and sends the ones it is missing or has
+  /// an older copy of. Older versions could lose a refused entry without a trace.
+  Future<void> _reconcile(List<dynamic> all) async {
+    final db = ref.read(dbProvider);
+    if (all.length < 5000) {
+      final onServer = {for (final r in all) (r as Map)['id'] as String: r['updated_at'] as String};
+      for (final t in await db.allTxns()) {
+        final at = onServer[t.id];
+        final missing = at == null ? t.deletedAt == null : t.updatedAt.compareTo(at) > 0;
+        if (!missing || await db.hasPending(t.id)) continue;
+        await db.requeue(t);
+        _again = true;
+      }
+    }
+    await db.setKv('meta.reconciled', '1');
+  }
 
   Future<void> _pull() async {
     final db = ref.read(dbProvider);
     final api = ref.read(apiProvider);
 
-    await refreshCategories(api, db);
-    try {
-      await refreshPaymentMethods(api, db);
-    } on ApiException catch (e) {
-      if (e.status != 404) rethrow; // an older server without payment methods: the five types are used
-    }
-    final settings = await api.settings();
-    for (final e in settings.entries) {
-      await db.setKv('setting.${e.key}', '${e.value}');
-    }
-
     // Overlap the cursor by a minute: re-applying a row is harmless, missing one is not.
     final cursor = await db.getKv('meta.pull_cursor');
     final since = cursor == null ? null : DateTime.parse(cursor).subtract(const Duration(minutes: 1)).toUtc().toIso8601String();
-    final remote = await api.transactionsSince(since);
+    final checkAll = await db.getKv('meta.reconciled') == null;
+    final all = await api.syncAll(since: checkAll ? null : since, ledgerAt: await ledgerStamp(db));
+
+    await refreshCategories(api, db, all?['categories'] as List<dynamic>?);
+    try {
+      await refreshPaymentMethods(api, db, all?['payment_methods'] as List<dynamic>?);
+    } on ApiException catch (e) {
+      if (e.status != 404) rethrow; // an older server without payment methods: the five types are used
+    }
+    final settings = all?['settings'] as Map<String, dynamic>? ?? await api.settings();
+    for (final e in settings.entries) {
+      if (await db.getKv('setting.${e.key}') != '${e.value}') await db.setKv('setting.${e.key}', '${e.value}');
+    }
+    final remote = all?['transactions'] as List<dynamic>? ?? await api.transactionsSince(checkAll ? null : since);
     var newest = cursor;
     for (final r in remote) {
       final m = r as Map<String, dynamic>;
@@ -259,53 +294,51 @@ class SyncController extends Notifier<SyncState> {
         ],
       );
     }
-    final remoteBills = await api.bills();
+    if (checkAll) await _reconcile(remote);
+    final remoteBills = all?['bills'] as List<dynamic>? ?? await api.bills();
     final billIds = <String>{};
+    final haveBills = {for (final b in await db.getBills()) b.id: b};
     for (final raw in remoteBills) {
       final b = raw as Map<String, dynamic>;
       final id = b['id'] as String;
       billIds.add(id);
       if (await db.hasPending('${AppDatabase.billOpPrefix}$id')) continue;
-      await db.saveBillFromServer(BillsCompanion(
-        id: Value(id),
-        name: Value(b['name'] as String),
-        kind: Value(b['kind'] as String),
-        dueDate: Value(b['due_date'] as String),
-        amountCents: Value(b['amount_cents'] as int),
-        paidAt: Value(b['paid_at'] as String?),
-      ));
+      final bill = Bill(id: id, name: b['name'] as String, kind: b['kind'] as String, dueDate: b['due_date'] as String, amountCents: b['amount_cents'] as int, paidAt: b['paid_at'] as String?);
+      if (haveBills[id] != bill) await db.saveBillFromServer(bill.toCompanion(false));
     }
     await db.removeBillsNotIn(billIds);
 
-    final remoteRecurring = await api.recurring();
+    final remoteRecurring = all?['recurring'] as List<dynamic>? ?? await api.recurring();
     final recurringIds = <String>{};
+    final haveRecurring = {for (final r in await db.getRecurringAll()) r.id: r};
     for (final raw in remoteRecurring) {
       final r = raw as Map<String, dynamic>;
       final id = r['id'] as String;
       recurringIds.add(id);
       if (await db.hasPending('${AppDatabase.recurringOpPrefix}$id')) continue;
-      await db.saveRecurringFromServer(RecurringItemsCompanion(
-        id: Value(id),
-        title: Value(r['title'] as String),
-        direction: Value(r['direction'] as String),
-        amountCents: Value(r['amount_cents'] as int),
-        categoryId: Value(r['category_id'] as int),
-        paymentType: Value(r['payment_type'] as String),
-        paymentMethod: Value(r['payment_method'] as String?),
-        dayOfMonth: Value(r['day_of_month'] as int),
-        countsTowardCap: Value(r['counts_toward_cap'] == true || r['counts_toward_cap'] == 1),
-        active: Value(r['active'] == true || r['active'] == 1),
-        lastPosted: Value(r['last_posted'] as String?),
-      ));
+      final item = RecurringItem(
+        id: id,
+        title: r['title'] as String,
+        direction: r['direction'] as String,
+        amountCents: r['amount_cents'] as int,
+        categoryId: r['category_id'] as int,
+        paymentType: r['payment_type'] as String,
+        paymentMethod: r['payment_method'] as String?,
+        dayOfMonth: r['day_of_month'] as int,
+        countsTowardCap: r['counts_toward_cap'] == true || r['counts_toward_cap'] == 1,
+        active: r['active'] == true || r['active'] == 1,
+        lastPosted: r['last_posted'] as String?,
+      );
+      if (haveRecurring[id] != item) await db.saveRecurringFromServer(item.toCompanion(false));
     }
     await db.removeRecurringNotIn(recurringIds);
     try {
-      await syncLedger(db, api);
+      await syncLedger(db, api, remote: all?['ledger'] as Map<String, dynamic>?);
     } on ApiException catch (e) {
       if (e.status != 404) rethrow; // an older server without the friends ledger: nothing to sync
     }
     try {
-      if (await syncAppState(db, api)) ref.read(sweepTickProvider.notifier).state++; // goal, sweeps, shop rules, cards or switches came in from the server
+      if (await syncAppState(db, api, remote: all?['state'] as Map<String, dynamic>?)) ref.read(sweepTickProvider.notifier).state++; // goal, sweeps, shop rules, cards or switches came in from the server
     } on ApiException catch (e) {
       if (e.status != 404) rethrow; // an older server without app state
     }
@@ -325,27 +358,30 @@ final categoriesProvider = StreamProvider<List<Cat>>((ref) => ref.watch(dbProvid
 
 /// Fetches the category list from the server and replaces the local copy.
 /// A server from before custom categories sends no cap_default, so Bills is assumed to be the only one outside the cap.
-Future<void> refreshCategories(ApiClient api, AppDatabase db) async {
-  final cats = await api.categories();
-  await db.replaceCategories([
-    for (final c in cats)
-      CategoriesCompanion.insert(
-        id: Value((c as Map)['id'] as int),
+/// [rows] when they are already here. Nothing is written when nothing changed: every write wakes up all that watches.
+Future<void> refreshCategories(ApiClient api, AppDatabase db, [List<dynamic>? rows]) async {
+  final next = [
+    for (final c in rows ?? await api.categories())
+      Cat(
+        id: (c as Map)['id'] as int,
         name: c['name'] as String,
         kind: c['kind'] as String,
-        sortOrder: Value((c['sort_order'] ?? 0) as int),
-        capDefault: Value(c['cap_default'] == null ? c['name'] != 'Bills' : (c['cap_default'] == 1 || c['cap_default'] == true)),
+        sortOrder: (c['sort_order'] ?? 0) as int,
+        capDefault: c['cap_default'] == null ? c['name'] != 'Bills' : (c['cap_default'] == 1 || c['cap_default'] == true),
       ),
-  ]);
+  ];
+  if (setEquals((await db.getCategories()).toSet(), next.toSet())) return;
+  await db.replaceCategories([for (final c in next) c.toCompanion(false)]);
 }
 
 /// Fetches your payment methods from the server and replaces the local copy.
-Future<void> refreshPaymentMethods(ApiClient api, AppDatabase db) async {
-  final rows = await api.paymentMethods();
-  await db.replacePaymentMethods([
-    for (final r in rows)
-      PaymentMethodsCompanion.insert(id: Value((r as Map)['id'] as int), name: r['name'] as String, type: r['type'] as String, sortOrder: Value((r['sort_order'] ?? 0) as int)),
-  ]);
+Future<void> refreshPaymentMethods(ApiClient api, AppDatabase db, [List<dynamic>? rows]) async {
+  final next = [
+    for (final r in rows ?? await api.paymentMethods())
+      PayMethod(id: (r as Map)['id'] as int, name: r['name'] as String, type: r['type'] as String, sortOrder: (r['sort_order'] ?? 0) as int),
+  ];
+  if (setEquals((await db.getPaymentMethods()).toSet(), next.toSet())) return;
+  await db.replacePaymentMethods([for (final m in next) m.toCompanion(false)]);
 }
 
 /// Your payment methods, or the five built-in types until the server has sent its list.
@@ -368,6 +404,7 @@ final capRuleProvider = Provider<void>((ref) {
 });
 final capCentsProvider = StreamProvider<int>((ref) => ref.watch(dbProvider).watchCapCents());
 final pendingCountProvider = StreamProvider<int>((ref) => ref.watch(dbProvider).watchPendingCount());
+final rejectedProvider = StreamProvider<List<PendingOp>>((ref) => ref.watch(dbProvider).watchRejected());
 /// Starts reminders. Read it once from Home; it then rebuilds the schedule whenever bills, spending or the cap change.
 final notificationsProvider = Provider<NotificationService>((ref) {
   final svc = NotificationService(ref.read(dbProvider));
@@ -397,11 +434,11 @@ final spaylaterMonthProvider = StreamProvider.family<int, String>((ref, monthSta
 final recurringProvider = StreamProvider<List<RecurringItem>>((ref) => ref.watch(dbProvider).watchRecurring());
 final billsProvider = StreamProvider<List<Bill>>((ref) => ref.watch(dbProvider).watchBills());
 final weekDailyProvider = StreamProvider<Map<String, int>>((ref) {
-  final today = todayKL();
+  final today = ref.watch(todayProvider);
   return ref.watch(dbProvider).watchDailyCapSpent(mondayOf(today), addDays(mondayOf(today), 6));
 });
 final weekSpentProvider = StreamProvider<int>((ref) {
-  final today = todayKL();
+  final today = ref.watch(todayProvider); // a new week starts from zero even if the app was never closed
   return ref.watch(dbProvider).watchCapSpent(mondayOf(today), addDays(mondayOf(today), 6));
 });
 

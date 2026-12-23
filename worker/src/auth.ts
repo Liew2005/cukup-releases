@@ -3,6 +3,7 @@ import { HttpError, type AppEnv } from './types';
 
 const enc = new TextEncoder();
 const TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+const RENEW_AFTER_SECONDS = 7 * 24 * 60 * 60; // a sign-in older than this is quietly replaced by a fresh one
 
 function b64uEncode(bytes: Uint8Array): string {
   let s = '';
@@ -19,8 +20,7 @@ function b64uDecode(str: string): Uint8Array<ArrayBuffer> {
 const hmacKey = (secret: string, usages: KeyUsage[]) =>
   crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, usages);
 
-export async function signToken(secret: string): Promise<{ token: string; expiresIn: number }> {
-  const now = Math.floor(Date.now() / 1000);
+export async function signToken(secret: string, now = Math.floor(Date.now() / 1000)): Promise<{ token: string; expiresIn: number }> {
   const header = b64uEncode(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
   const payload = b64uEncode(enc.encode(JSON.stringify({ sub: 'owner', iat: now, exp: now + TOKEN_TTL_SECONDS })));
   const data = `${header}.${payload}`;
@@ -28,23 +28,24 @@ export async function signToken(secret: string): Promise<{ token: string; expire
   return { token: `${data}.${b64uEncode(new Uint8Array(sig))}`, expiresIn: TOKEN_TTL_SECONDS };
 }
 
-export async function verifyToken(secret: string, token: string): Promise<boolean> {
+/** The second the token runs out, or null when it is not valid. */
+export async function verifyToken(secret: string, token: string): Promise<number | null> {
   const parts = token.split('.');
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   try {
     const header = JSON.parse(new TextDecoder().decode(b64uDecode(parts[0])));
-    if (header.alg !== 'HS256') return false;
+    if (header.alg !== 'HS256') return null;
     const ok = await crypto.subtle.verify(
       'HMAC',
       await hmacKey(secret, ['verify']),
       b64uDecode(parts[2]),
       enc.encode(`${parts[0]}.${parts[1]}`),
     );
-    if (!ok) return false;
+    if (!ok) return null;
     const payload = JSON.parse(new TextDecoder().decode(b64uDecode(parts[1])));
-    return typeof payload.exp === 'number' && payload.exp > Math.floor(Date.now() / 1000);
+    return typeof payload.exp === 'number' && payload.exp > Math.floor(Date.now() / 1000) ? payload.exp : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -77,10 +78,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!c.env.JWT_SECRET) throw new HttpError(500, 'server_misconfigured', 'JWT_SECRET is not set');
   const match = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '');
-  if (!match || !(await verifyToken(c.env.JWT_SECRET, match[1]))) {
-    throw new HttpError(401, 'unauthorized', 'Missing or invalid token');
-  }
+  const exp = match ? await verifyToken(c.env.JWT_SECRET, match[1]) : null;
+  if (exp === null) throw new HttpError(401, 'unauthorized', 'Missing or invalid token');
   await next();
+  // Used regularly, a sign-in never runs out: the phone swaps in the token it finds here.
+  if (exp - Math.floor(Date.now() / 1000) < TOKEN_TTL_SECONDS - RENEW_AFTER_SECONDS) c.header('X-New-Token', (await signToken(c.env.JWT_SECRET)).token);
 };
 
 

@@ -3,12 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/detected.dart' show leaveToPreviousApp;
+import '../data/forced_cards.dart';
 import '../data/providers.dart';
 import '../data/scan_service.dart';
 import '../theme/theme.dart';
 
+/// Done with a payment that was asked about full screen: the next one waiting, or back to the app you were using.
+void leaveForced(BuildContext context, WidgetRef ref, String id) {
+  final next = ref.read(forcedCardsProvider).next(id);
+  final router = GoRouter.of(context)..go('/');
+  if (next != null) {
+    router.push(next);
+  } else {
+    leaveToPreviousApp();
+  }
+}
+
 class ScanPage extends ConsumerStatefulWidget {
-  const ScanPage({super.key, this.detectionId});
+  const ScanPage({super.key, this.detectionId, this.forced = false});
+
+  /// Came from the card that opened by itself. Leaving without saving counts as Later (its reminder is already set).
+  final bool forced;
 
   /// Split bill from a detected payment: the camera opens at once, and Check and save starts from that payment.
   final String? detectionId;
@@ -21,7 +37,9 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   bool _busy = false;
   String? _error;
 
-  String get _reviewPath => widget.detectionId == null ? '/review' : '/review?det=${widget.detectionId}';
+  String get _reviewPath => widget.detectionId == null ? '/review' : '/review?det=${widget.detectionId}${widget.forced ? '&forced=1' : ''}';
+
+  void _close() => widget.forced ? leaveForced(context, ref, widget.detectionId!) : context.pop();
 
   @override
   void initState() {
@@ -62,9 +80,15 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.detectionId == null) return _body(context);
-    return Scaffold(
-      appBar: AppBar(leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => context.pop())),
-      body: _body(context),
+    return PopScope(
+      canPop: !widget.forced,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: Scaffold(
+        appBar: AppBar(leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: _close)),
+        body: _body(context),
+      ),
     );
   }
 

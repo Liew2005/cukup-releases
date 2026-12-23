@@ -1,37 +1,57 @@
-# Builds a new signed APK and publishes it so the app can offer "Update".
-# Usage (from the repo root):  .\scripts\release.ps1 -Repo yourname/cukup-releases -Notes "What changed"
-# Needs: Flutter, the GitHub CLI (gh) signed in, and a PUBLIC repo for -Repo (it only holds the APK and version.json).
+# Builds a new signed APK and publishes it to the PRIVATE builds repo, where signed-in phones find it through the Worker.
+# Usage (from the repo root):  .\scripts\release.ps1 -Name 2.1.3 -Notes "What changed"
+# Needs: Flutter, the GitHub CLI (gh) signed in. It stops if the repo is public: the app is not for others to download.
 param(
-  [Parameter(Mandatory = $true)][string]$Repo,
-  [string]$Notes = ''
+  [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Name,
+  [Parameter(Mandatory = $true)][string]$Notes,
+  [string]$Repo = 'Liew2005/cukup-builds',
+  [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $env:Path += ';C:\src\flutter\bin'
 $root = Split-Path -Parent $PSScriptRoot
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+# 1. Never a public repo.
+$visibility = gh repo view $Repo --json visibility --jq .visibility
+if ($LASTEXITCODE -ne 0) { throw "Could not look up $Repo. Is gh signed in?" }
+if ($visibility -ne 'PRIVATE') { throw "$Repo is $visibility. Builds only go to a private repo. Nothing was published." }
+
+# 2. The version in pubspec.yaml: the new name, and the next build number.
 $pubspec = Join-Path $root 'app\pubspec.yaml'
+$text = [IO.File]::ReadAllText($pubspec, $utf8)
+$m = [regex]::Match($text, '(?m)^version:\s*(\d+\.\d+\.\d+)\+(\d+)')
+if (-not $m.Success) { throw 'Could not read version: from pubspec.yaml' }
+$build = [int]$m.Groups[2].Value
+if ($m.Groups[1].Value -ne $Name) {
+  $build++
+  if (-not $DryRun) { [IO.File]::WriteAllText($pubspec, $text.Replace($m.Value, "version: $Name+$build"), $utf8) }
+}
+Write-Host "Cukup $Name (build $build) to $Repo"
+if ($DryRun) { Write-Host 'Dry run: nothing built or published.'; return }
 
-# 1. Bump the build number: 1.0.0+3 becomes 1.0.0+4
-$text = Get-Content $pubspec -Raw
-if ($text -notmatch '(?m)^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$') { throw 'Could not read version: from pubspec.yaml' }
-$name = $Matches[1]
-$build = [int]$Matches[2] + 1
-$text = $text -replace '(?m)^version:\s*\d+\.\d+\.\d+\+\d+\s*$', "version: $name+$build"
-Set-Content $pubspec $text -NoNewline
-
-# 2. Build
+# 3. Build.
 Push-Location (Join-Path $root 'app')
-flutter build apk --release --target-platform android-arm64
-$built = Join-Path (Get-Location) 'build\app\outputs\flutter-apk\app-release.apk'
+cmd /c "flutter build apk --release --target-platform android-arm64"
+$ok = $LASTEXITCODE -eq 0
 Pop-Location
-if (-not (Test-Path $built)) { throw 'Build failed: no APK produced' }
+if (-not $ok) { throw 'Build failed. Nothing was published.' }
+$built = Join-Path $root 'app\build\app\outputs\flutter-apk\app-release.apk'
 
-# 3. Publish: the APK plus a small version.json that the app reads
-$dist = Join-Path $root 'dist'
-New-Item -ItemType Directory -Force $dist | Out-Null
-$apk = Join-Path $dist 'cukup.apk'
+# 4. The same signing key as the last build, or phones would refuse the update.
+$apk = Join-Path $root 'dist\cukup.apk'
+$signer = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" -Recurse -Filter apksigner.bat | Select-Object -Last 1 -ExpandProperty FullName
+function CertOf([string]$file) { (cmd /c "`"$signer`" verify --print-certs `"$file`" 2>nul" | Select-String 'certificate SHA-256 digest: (\S+)').Matches[0].Groups[1].Value }
+if ((Test-Path $apk) -and (CertOf $apk) -ne (CertOf $built)) { throw 'This build is signed with a different key. Nothing was published.' }
 Copy-Item $built $apk -Force
-$tag = "v$build"
-$json = @{ build = $build; name = $name; apk = "https://github.com/$Repo/releases/download/$tag/cukup.apk"; notes = $Notes } | ConvertTo-Json
-[System.IO.File]::WriteAllText((Join-Path $dist 'version.json'), $json, (New-Object System.Text.UTF8Encoding($false))) # no byte-order mark
-gh release create $tag $apk (Join-Path $dist 'version.json') --repo $Repo --title "Cukup $name ($build)" --notes "$Notes"
-Write-Host "Published $tag. Open Cukup, Settings, Check."
+
+# 5. Publish: the APK plus the version.json the Worker reads.
+$api = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'app\lib\core\config.dart'), $utf8), "apiBase = '([^']+)'").Groups[1].Value
+$json = [ordered]@{ build = $build; name = $Name; apk = "$api/update/apk"; notes = $Notes } | ConvertTo-Json
+$feed = Join-Path $root 'dist\version.json'
+[IO.File]::WriteAllText($feed, $json, $utf8)
+$notesFile = Join-Path $root 'dist\notes.md'
+[IO.File]::WriteAllText($notesFile, $Notes, $utf8)
+gh release create "v$Name" $apk $feed --repo $Repo --title "Cukup $Name ($build)" --notes-file $notesFile --latest
+if ($LASTEXITCODE -ne 0) { throw 'Publishing failed.' }
+Write-Host "Published v$Name. Open Cukup, Settings, Check. Then commit, and run scripts\export-public.ps1."

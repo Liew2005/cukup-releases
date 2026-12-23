@@ -27,7 +27,7 @@ test('health is public', async () => {
 });
 
 test('protected routes return 401 without a token', async () => {
-  for (const [m, p] of [['GET', '/transactions'], ['GET', '/summary/week'], ['GET', '/summary/month'], ['GET', '/categories'], ['GET', '/rules'], ['GET', '/bills'], ['GET', '/settings'], ['GET', '/export.csv'], ['PUT', '/transactions/abcdef1']]) {
+  for (const [m, p] of [['GET', '/transactions'], ['GET', '/sync'], ['GET', '/photos/usage'], ['GET', '/categories'], ['GET', '/bills'], ['GET', '/settings'], ['GET', '/export.csv'], ['PUT', '/transactions/abcdef1']]) {
     const r = await api(m, p, m === 'PUT' ? {} : null, false);
     assert.equal(r.status, 401, `${m} ${p}`);
   }
@@ -106,33 +106,67 @@ test('item split stores items and your share', async () => {
   await api('DELETE', '/transactions/' + id);
 });
 
-test('cap counts only in-cap spending; income and SPayLater stay outside', async () => {
-  const before = (await api('GET', '/summary/week?date=' + today)).json;
+test('an entry and its items are saved together, and an older copy touches neither', async () => {
+  const id = uid();
+  const base = { spent_at: today, merchant: 'Together', amount_cents: 500, category_id: spendCat, payment_type: 'cash', source: 'scan' };
+  const many = Array.from({ length: 100 }, (_, i) => ({ id: uid(), name: `Item "${i}" 面`, price_cents: 5, included: i % 2 === 0 }));
+  assert.equal((await api('PUT', '/transactions/' + id, { ...base, updated_at: '2026-12-01T10:00:00.000Z', items: many })).status, 200);
+  let t = (await api('GET', '/transactions/' + id)).json.transaction;
+  assert.equal(t.items.length, 100);
+  assert.ok(t.items.some((i) => i.name === 'Item "3" 面' && i.included === false));
+
+  const stale = await api('PUT', '/transactions/' + id, { ...base, amount_cents: 1, updated_at: '2026-12-01T09:00:00.000Z', items: [] });
+  assert.equal(stale.json.applied, false);
+  t = (await api('GET', '/transactions/' + id)).json.transaction;
+  assert.equal(t.items.length, 100);
+
+  // an item id that already belongs to another entry fails the whole write: the entry keeps its old amount too
+  const other = uid();
+  assert.equal((await api('PUT', '/transactions/' + other, { ...base, items: [{ id: uid(), name: 'Mine', price_cents: 500, included: true }] })).status, 200);
+  const clash = await api('PUT', '/transactions/' + other, { ...base, amount_cents: 999, items: [{ id: many[0].id, name: 'Clash', price_cents: 1, included: true }] });
+  assert.equal(clash.status, 500);
+  const after = (await api('GET', '/transactions/' + other)).json.transaction;
+  assert.equal(after.amount_cents, 500);
+  assert.equal(after.items[0].name, 'Mine');
+  await api('DELETE', '/transactions/' + id);
+  await api('DELETE', '/transactions/' + other);
+});
+
+test('income and SPayLater never count toward the cap, whatever the phone says', async () => {
   const mk = (extra) => ({ spent_at: today, merchant: 'Cap Test', amount_cents: 1000, category_id: spendCat, payment_type: 'cash', source: 'manual', ...extra });
   const ids = [uid(), uid(), uid()];
   await api('PUT', '/transactions/' + ids[0], mk({}));
   await api('PUT', '/transactions/' + ids[1], mk({ payment_type: 'spaylater', counts_toward_cap: 1 }));
-  await api('PUT', '/transactions/' + ids[2], mk({ direction: 'income', category_id: incomeCat, amount_cents: 50000 }));
-  const after = (await api('GET', '/summary/week?date=' + today)).json;
-  assert.equal(after.spent_cents - before.spent_cents, 1000);
-  assert.equal(after.left_cents, after.cap_cents - after.spent_cents);
-  assert.equal(after.outside_cap_cents - before.outside_cap_cents, 1000);
-  assert.equal(after.by_day.length, 7);
-  assert.equal(after.cap_cents, 25000);
-  const month = (await api('GET', '/summary/month?month=' + today.slice(0, 7))).json;
-  assert.ok(month.income_cents >= 50000);
-  assert.equal(month.kept_cents, month.income_cents - month.spent_cents);
-  assert.equal((await api('GET', '/summary/month?month=2026-13')).status, 400);
-  assert.equal((await api('GET', '/summary/week?date=bad')).status, 400);
+  await api('PUT', '/transactions/' + ids[2], mk({ direction: 'income', category_id: incomeCat, amount_cents: 50000, counts_toward_cap: 1 }));
+  const counts = [];
+  for (const i of ids) counts.push((await api('GET', '/transactions/' + i)).json.transaction.counts_toward_cap);
+  assert.deepEqual(counts, [true, false, false]);
   for (const i of ids) await api('DELETE', '/transactions/' + i);
 });
 
-test('rules and bills', async () => {
-  const r = await api('PUT', '/rules/' + encodeURIComponent('Smoke  Kopitiam'), { category_id: spendCat });
-  assert.equal(r.status, 200);
-  const rules = (await api('GET', '/rules')).json.rules;
-  assert.ok(rules.some((x) => x.merchant_key === r.json.rule.merchant_key));
-  assert.equal((await api('PUT', '/rules/x', { category_id: incomeCat })).status, 400);
+test('one sync answer says the same as the single routes', async () => {
+  const id = uid();
+  await api('PUT', '/transactions/' + id, { spent_at: today, merchant: 'Sync all', amount_cents: 700, category_id: spendCat, payment_type: 'cash', source: 'scan', items: [{ id: uid(), name: 'Bun', price_cents: 700, included: true }] });
+  const at = new Date().toISOString();
+  assert.equal((await api('PUT', '/ledger', { doc: JSON.stringify({ v: 1, friends: [], debts: [], payments: [] }), updated_at: at })).status, 200);
+  const all = (await api('GET', '/sync')).json;
+  assert.deepEqual(all.categories, (await api('GET', '/categories')).json.categories);
+  assert.deepEqual(all.payment_methods, (await api('GET', '/payment-methods')).json.payment_methods);
+  assert.deepEqual(all.settings, (await api('GET', '/settings')).json.settings);
+  assert.deepEqual(all.bills, (await api('GET', '/bills')).json.bills);
+  assert.deepEqual(all.recurring, (await api('GET', '/recurring')).json.recurring);
+  assert.deepEqual(all.transactions, (await api('GET', '/transactions?include_deleted=1&limit=5000')).json.transactions);
+  assert.equal(all.ledger.updated_at, at);
+  assert.ok(all.ledger.doc);
+
+  const known = (await api('GET', '/sync?ledger_at=' + encodeURIComponent(at) + '&updated_since=' + encodeURIComponent(new Date(Date.now() + 60000).toISOString()))).json;
+  assert.deepEqual(known.ledger, { doc: null, updated_at: at, same: true });
+  assert.deepEqual(known.transactions, []);
+  assert.equal((await api('GET', '/sync?updated_since=yesterday')).status, 400);
+  await api('DELETE', '/transactions/' + id);
+});
+
+test('bills', async () => {
   const bills = (await api('GET', '/bills')).json.bills;
   assert.equal(bills.length >= 5, true);
   assert.equal(bills.filter((b) => b.kind === 'spaylater').reduce((s, b) => s + b.amount_cents, 0), 88778);
@@ -287,6 +321,55 @@ test('location on an entry, and the receipt photo: upload, fetch, replace, delet
   assert.equal((await api('DELETE', '/transactions/' + id + '/receipt')).status, 200);
   assert.equal((await fetch(BASE + '/transactions/' + id + '/receipt', { headers: { authorization: 'Bearer ' + token } })).status, 404);
   await api('DELETE', '/transactions/' + id);
+});
+
+test('photos live in their own database: old ones are moved over whole, and space used is reported', async () => {
+  const id = uid();
+  await api('PUT', '/transactions/' + id, { spent_at: today, merchant: 'Photo home', amount_cents: 500, category_id: spendCat, payment_type: 'cash', source: 'scan' });
+  const b = new Uint8Array(4321).fill(9);
+  b[0] = 0xff;
+  b[1] = 0xd8;
+  const before = (await api('GET', '/photos/usage')).json;
+  assert.equal(before.limit_bytes, 500_000_000);
+  const put = await fetch(BASE + '/transactions/' + id + '/receipt', { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'image/jpeg' }, body: b });
+  assert.equal(put.status, 200);
+  const after = (await api('GET', '/photos/usage')).json;
+  assert.equal(after.count - before.count, 1);
+  assert.equal(after.bytes - before.bytes, 4321);
+
+  // the hourly job (wrangler dev --test-scheduled); LEGACY is an entry whose photo smoke.ps1 put in the old place
+  if (process.env.LEGACY) {
+    const old = process.env.LEGACY;
+    const get = () => fetch(BASE + '/transactions/' + old + '/receipt', { headers: { authorization: 'Bearer ' + token } });
+    assert.equal((await get()).status, 200, 'readable before it is moved');
+    assert.equal((await fetch(BASE + '/__scheduled?cron=*')).status, 200);
+    const r = await get();
+    assert.equal(r.status, 200, 'and after');
+    assert.equal(new Uint8Array(await r.arrayBuffer()).length, 300);
+    assert.equal((await fetch(BASE + '/transactions/' + process.env.LEGACY_GONE + '/receipt', { headers: { authorization: 'Bearer ' + token } })).status, 404, 'entry deleted long ago');
+  }
+  await api('DELETE', '/transactions/' + id + '/receipt');
+  await api('DELETE', '/transactions/' + id);
+});
+
+test('a sign-in in regular use is renewed, an expired one is refused', { skip: !process.env.TEST_JWT_SECRET }, async () => {
+  const { createHmac } = await import('node:crypto');
+  const make = (exp) => {
+    const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const data = enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc({ sub: 'owner', iat: 0, exp });
+    return data + '.' + createHmac('sha256', process.env.TEST_JWT_SECRET).update(data).digest('base64url');
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const ask = (t) => fetch(BASE + '/settings', { headers: { authorization: 'Bearer ' + t } });
+  assert.equal((await ask(token)).headers.get('x-new-token'), null, 'a fresh one is left alone');
+  const old = await ask(make(now + 20 * 86400));
+  assert.equal(old.status, 200);
+  const fresh = old.headers.get('x-new-token');
+  assert.ok(fresh);
+  assert.equal((await ask(fresh)).status, 200);
+  const dead = await ask(make(now - 10));
+  assert.equal(dead.status, 401);
+  assert.equal(dead.headers.get('x-new-token'), null);
 });
 
 test('app updates are for signed-in phones only, and say when they are not set up', async () => {

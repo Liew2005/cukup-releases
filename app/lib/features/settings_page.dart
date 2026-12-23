@@ -14,6 +14,10 @@ import 'update_tile.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 
+final _photoUsageProvider = FutureProvider.autoDispose((ref) => ref.read(apiProvider).photoUsage());
+
+String _size(int bytes) => bytes < 1000000 ? '${(bytes / 1000).ceil()} KB' : '${(bytes / 1000000).toStringAsFixed(1)} MB';
+
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -95,6 +99,8 @@ class SettingsPage extends ConsumerWidget {
     final lock = ref.watch(appLockProvider);
     final sync = ref.watch(syncProvider);
     final pending = ref.watch(pendingCountProvider).asData?.value ?? 0;
+    final refused = ref.watch(rejectedProvider).asData?.value.length ?? 0;
+    final photos = ref.watch(_photoUsageProvider).asData?.value;
     final cap = ref.watch(capCentsProvider).asData?.value ?? 25000;
 
     final syncText = sync.running
@@ -166,7 +172,7 @@ class SettingsPage extends ConsumerWidget {
             ]),
             section('Reminders', [
               const NotifSwitch(kind: 'bills', title: 'Bill reminders', subtitle: '3 days and 1 day before, and on the due day, 9am'),
-              const NotifSwitch(kind: 'daily', title: 'Evening nudge', subtitle: '9pm, only on days you have logged nothing'),
+              const NotifSwitch(kind: 'daily', title: 'Evening nudge', subtitle: 'About 9:20pm, only on days you have logged nothing'),
               const NotifSwitch(kind: 'weekly', title: 'Sunday summary', subtitle: 'How the week went, Sunday 8pm'),
               const NotifSwitch(kind: 'monthly', title: 'Monthly summary', subtitle: 'The 1st at 9am: how last month went'),
               const NotifSwitch(kind: 'cap', title: 'Cap alert', subtitle: 'At 80% and 100% of the weekly cap. Never more than one nudge a day'),
@@ -204,6 +210,20 @@ class SettingsPage extends ConsumerWidget {
                 trailing: sync.running ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Brand.forest)) : const Icon(Icons.sync, color: Brand.forest),
                 onTap: sync.running ? null : () => ref.read(syncProvider.notifier).run(),
               ),
+              if (refused > 0)
+                ListTile(
+                  leading: const Icon(Icons.error_outline, color: Brand.danger),
+                  title: Text(refused == 1 ? '1 entry needs attention' : '$refused entries need attention', style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Not on your server yet. Tap to see why', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/attention'),
+                ),
+              if (photos != null && photos.count > 0)
+                ListTile(
+                  title: const Text('Receipt photos'),
+                  subtitle: Text('${photos.count} on your server, ${_size(photos.bytes)} of ${_size(photos.limit)}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                  trailing: photos.bytes > photos.limit * 0.8 ? const Icon(Icons.warning_amber_rounded, color: Brand.danger) : null,
+                ),
               ListTile(
                 title: const Text('Export everything (CSV)'),
                 subtitle: const Text('Opens the share sheet so you can save it to Drive or email it', style: TextStyle(fontSize: 12, color: Brand.muted)),

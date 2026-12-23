@@ -22,9 +22,11 @@ flowchart TB
         R --> A
         R --> RC
     end
-    D1[("D1")]
+    D1[("D1: entries")]
+    D2[("D1: receipt photos")]
     D <--> R
     R --> D1
+    R --> D2
 ```
 
 | Layer | Responsibility |
@@ -40,8 +42,7 @@ flowchart TB
 erDiagram
     categories ||--o{ transactions : classifies
     transactions ||--o{ transaction_items : contains
-    transactions ||--o| receipt_images : "photo of"
-    categories ||--o{ merchant_rules : learned
+    transactions ||--o| receipt_images : "photo of (second database)"
     categories ||--o{ recurring : classifies
     goals ||--o{ sweeps : receives
 
@@ -80,7 +81,11 @@ Design choices:
 
 ## Sync
 
-The phone writes first and syncs when it can: push local changes, then pull anything newer (`updated_since`). Entries merge by `updated_at`. The friends ledger is a single JSON document stored in its own table; the phone is the only writer, so the newest copy wins. A local dirty flag decides whether to push, and an older server that lacks the endpoint is tolerated.
+The phone writes first and syncs when it can: push local changes, then pull anything newer (`updated_since`). Entries merge by `updated_at`. The friends ledger is a single JSON document stored in its own table; the phone is the only writer, so the newest copy wins. A local dirty flag decides whether to push. The fetch is one request (`/sync`); a server without it is asked route by route.
+
+Changes wait in a queue on the phone. A temporary failure (no connection, 5xx, 403, 408, 429) is tried again later. A change the server refuses for good is kept, marked with the reason, listed under "needs attention" and tried once more at each app start; it never blocks the changes behind it. Once per install the phone compares entry ids with the server and sends whatever the server is missing.
+
+When a sign-in runs out, only syncing stops: the app stays usable and offers "Sign in to sync".
 
 ## Receipt pipeline
 
@@ -100,7 +105,7 @@ flowchart LR
 3. `reconcile()` in `worker/src/receipt.ts` enforces the arithmetic: quantity x unit price must match the line total, and tax and service are copied only when printed.
 4. If the server is unreachable or fails, the on-device parser takes over with a deliberately cautious confidence score, so uncertain fields are highlighted for the user to check.
 
-Receipt photos sync through the same pending queue as entries, under the key `img:<id>`. A photo waits until its entry is on the server (the upload is retried if the server answers 404), and another phone downloads it lazily the first time the entry's details are opened.
+Receipt photos sync through the same pending queue as entries, under the key `img:<id>`. A photo waits until its entry is on the server (the upload is retried if the server answers 404), and another phone downloads it lazily the first time the entry's details are opened. On the server photos have a database of their own, so they can never fill up the one with the entries. An hourly job moves photos from the older layout and clears those of entries deleted over 30 days ago.
 
 Malaysia has two common charges, a 6% SST and a 10% service charge, and shops differ in which they apply. The pipeline reads what is printed and never calculates tax itself. The review screen warns if items plus charges do not match the receipt total.
 
@@ -119,7 +124,7 @@ flowchart LR
 
 The listener is a native `NotificationListenerService`, so it works while the Flutter app is closed. It only looks at an allowlist of apps, matched by package name or app label. `PaymentDetect.kt` holds every rule as pure Kotlin with no Android classes: is the text money going out, how much, which shop, which card. It is the only copy of those rules and is covered by JUnit tests that run on the computer (`gradlew :app:testDebugUnitTest`), including real notification wording such as a Google Wallet tap.
 
-The service and the app communicate through files in the app's private storage, each with exactly one writer, so no locking is needed. The service appends to `detected.jsonl`: detections, merges (a second app reporting the same amount within 30 minutes) and the Save / Delete taps. Flutter only reads it and keeps its own list of handled ids. In the other direction Flutter writes `detect_ctx.json` (category names, learned shop rules, remembered card types) so the banner can show a category and payment type while the app is closed. When the app next opens or resumes it turns every "Save" into an entry with a fixed id (`det-<id>`), which makes saving idempotent. Nothing is ever saved without an explicit Save.
+The service and the app communicate through files in the app's private storage, each with exactly one writer, so no locking is needed. The service appends to `detected.jsonl`: detections, merges (a bank and a wallet reporting the same amount within 5 minutes) and the Save / Delete taps. Flutter only reads it and keeps its own list of handled ids. In the other direction Flutter writes `detect_ctx.json` (category names, learned shop rules, remembered card types) so the banner can show a category and payment type while the app is closed. When the app next opens or resumes it turns every "Save" into an entry with a fixed id (`det-<id>`), which makes saving idempotent. Nothing is ever saved without an explicit Save.
 
 Tapping the banner starts the app with the detection id, which opens a Confirm sheet (a transparent route over whatever screen was showing) for editing before saving.
 
@@ -127,7 +132,7 @@ Tapping the banner starts the app with the detection id, which opens a Confirm s
 
 ## Location
 
-"Save where I paid" stores a local switch, also copied into `detect_ctx.json` so the Android listener can read it while the app is closed. Forms start a position request when they open (`SpotGrab`: last known fix under two minutes old, else a fresh one with a 10 second limit) and take whatever has arrived on Save, waiting at most two more seconds. For detected payments, `PaymentLocation.kt` reads Android's `LocationManager` after the `pay` line is written and appends a `{"k":"loc"}` line to the inbox. Flutter attaches it to the pending detection, or to the saved entry if Save was tapped first. Place names come from the platform geocoder; entries that have a position but no name are retried during sync, a few at a time.
+"Save where I paid" stores a local switch, also copied into `detect_ctx.json` so the Android listener can read it while the app is closed. Forms start a position request when they open (`SpotGrab`: last known fix under two minutes old, else a fresh one with a 10 second limit) and take whatever has arrived on Save. Save never waits; a position that arrives later is added to the saved entry. For detected payments, `PaymentLocation.kt` reads Android's `LocationManager` after the `pay` line is written and appends a `{"k":"loc"}` line to the inbox. Flutter attaches it to the pending detection, or to the saved entry if Save was tapped first. Place names come from the platform geocoder; entries that have a position but no name are retried during sync, a few at a time.
 
 ## App state sync
 
@@ -161,4 +166,4 @@ Reminders (bills, daily nudge, weekly summary, cap alerts) are scheduled locally
 
 ## Over-the-air updates
 
-`scripts/release.ps1` bumps the build number, builds a signed arm64 release APK, and publishes it with a small `version.json` to a **private** GitHub repo. The app asks the Worker (`GET /update/latest`, signed in) once per launch; the Worker reads the newest release with a read-only token (`GITHUB_TOKEN` secret, repo in `RELEASES_REPO`) and returns its `version.json` with the APK link pointing back at itself (`GET /update/apk`, streamed). The app compares build numbers and hands the downloaded APK to the Android installer through a `FileProvider`. Nobody without the app password can download a build.
+`scripts/release.ps1` bumps the build number, builds a signed arm64 release APK, and publishes it with a small `version.json` to a **private** GitHub repo. The app asks the Worker (`GET /update/latest`, signed in) once a day; the Worker reads the newest release with a read-only token (`GITHUB_TOKEN` secret, repo in `RELEASES_REPO`) and returns its `version.json` with the APK link pointing back at itself (`GET /update/apk`, streamed). The app compares build numbers and hands the downloaded APK to the Android installer through a `FileProvider`. Nobody without the app password can download a build, and the app only sends its sign-in to its own server.

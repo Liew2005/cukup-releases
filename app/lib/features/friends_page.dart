@@ -289,7 +289,15 @@ class FriendDetailPage extends ConsumerWidget {
                 Dismissible(
                   key: ValueKey(p.id),
                   direction: DismissDirection.endToStart,
-                  onDismissed: (_) => notifier.deletePayment(p.id),
+                  onDismissed: (_) {
+                    notifier.deletePayment(p.id);
+                    ScaffoldMessenger.of(context)
+                      ..clearSnackBars()
+                      ..showSnackBar(SnackBar(
+                        content: Text('Removed ${rm(p.cents)} from ${f.name}'),
+                        action: SnackBarAction(label: 'Undo', textColor: Brand.amber, onPressed: () => notifier.restorePayment(p)),
+                      ));
+                  },
                   background: Container(color: Brand.danger.withValues(alpha: 0.15), alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20), child: const Icon(Icons.delete_outline, color: Brand.danger)),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 14),

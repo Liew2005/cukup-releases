@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
-import '../core/quick.dart';
 import '../core/time.dart';
 import 'carry.dart';
 import 'providers.dart';
+import 'today.dart';
 
 /// Keeps the home-screen widget in step with the app: pushes the cap and this week's spend whenever either changes.
 final widgetSyncProvider = Provider<void>((ref) {
@@ -25,10 +25,7 @@ final widgetSyncProvider = Provider<void>((ref) {
   ref.listen(weekSpentProvider, (_, _) => push());
   ref.listen(capCentsProvider, (_, _) => push());
   ref.listen(capInfoProvider, (_, _) => push());
+  ref.listen(todayProvider, (_, _) => push());
   push();
 });
 
-/// Most-used shops for the Quick add chips.
-final quickMerchantsProvider = StreamProvider<List<QuickMerchant>>(
-  (ref) => ref.watch(dbProvider).watchTxns(limit: 300).map(topMerchants),
-);

@@ -70,6 +70,8 @@ class TxnDetailPage extends ConsumerWidget {
     final t = ref.watch(txnProvider(id)).asData?.value;
     final items = ref.watch(itemsProvider(id)).asData?.value ?? const <TxnItem>[];
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
+    final ledger = ref.watch(ledgerProvider);
+    final shared = ledger.splits.containsKey(id) || ledger.debts.any((d) => d.txnId == id); // split with friends, items or not
 
     if (t == null || t.deletedAt != null) {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('This entry is gone.', style: TextStyle(color: Brand.muted))));
@@ -95,7 +97,7 @@ class TxnDetailPage extends ConsumerWidget {
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Back', onPressed: () => context.pop()),
         actions: [
-          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit', onPressed: () => context.push(items.isNotEmpty ? '/review/$id' : '/edit/$id')),
+          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit', onPressed: () => context.push(items.isNotEmpty || shared ? '/review/$id' : '/edit/$id')),
           IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Delete', onPressed: () => _delete(context, ref, t)),
         ],
       ),
@@ -152,7 +154,8 @@ class TxnDetailPage extends ConsumerWidget {
               if (t.taxCents > 0) row('Tax', rm(t.taxCents)),
               if (t.receiptTotalCents != null) row('Receipt total', rm(t.receiptTotalCents!)),
             ],
-            if ((t.source == 'scan' || t.source == 'import') && !t.id.startsWith('det-')) _ReceiptPhoto(txnId: t.id),
+            // A detected payment has a photo only when it was split from a scanned receipt, and then its source is scan.
+            if (t.source == 'scan' || (t.source == 'import' && !t.id.startsWith('det-'))) _ReceiptPhoto(txnId: t.id),
             const SizedBox(height: 22),
             Text('Created ${_when(t.createdAt)}${t.updatedAt != t.createdAt ? ' · Edited ${_when(t.updatedAt)}' : ''}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
           ],

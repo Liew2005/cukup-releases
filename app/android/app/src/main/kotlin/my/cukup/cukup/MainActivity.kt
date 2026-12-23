@@ -37,8 +37,12 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(open(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))))
             } else if (call.method == "later") {
                 PaymentForce.later(this, call.arguments as String)
-                moveTaskToBack(true)
                 result.success(true)
+            } else if (call.method == "shown") {
+                PaymentForce.shown(this, call.arguments as String)
+                result.success(true)
+            } else if (call.method == "health") {
+                result.success(Health.read(this))
             } else if (call.method == "covered") {
                 PaymentForce.covered(this, call.arguments as String)
                 result.success(true)
@@ -100,7 +104,9 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         val confirm = takeConfirmExtra(intent)
         if (confirm != null) {
-            pendingConfirm = confirm
+            // two cards asked for before Flutter picked up the first: keep both
+            val before = pendingConfirm
+            pendingConfirm = if (before != null && before.startsWith("!") && confirm.startsWith("!")) "$before,${confirm.substring(1)}" else confirm
             channel?.invokeMethod("confirm", null)
         }
         val path = copyShared(intent)

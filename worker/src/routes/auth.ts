@@ -10,6 +10,7 @@ export const auth = new Hono<AppEnv>();
 auth.get('/config', (c) => c.json({ totp: Boolean(c.env.TOTP_SECRET) }));
 
 const MAX_FAILURES = 5;
+const MAX_FAILURES_ALL = 60; // from everywhere together: slows a guesser who keeps changing address, and is far above what one person mistypes
 const WINDOW_MS = 15 * 60 * 1000;
 
 auth.post('/login', async (c) => {
@@ -22,10 +23,10 @@ auth.post('/login', async (c) => {
 
   await db.prepare('DELETE FROM login_attempts WHERE at < ?').bind(since).run();
   const row = await db
-    .prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND at >= ?')
+    .prepare('SELECT COUNT(*) AS total, COALESCE(SUM(ip = ?), 0) AS n FROM login_attempts WHERE at >= ?')
     .bind(ip, since)
-    .first<{ n: number }>();
-  if ((row?.n ?? 0) >= MAX_FAILURES) {
+    .first<{ total: number; n: number }>();
+  if ((row?.n ?? 0) >= MAX_FAILURES || (row?.total ?? 0) >= MAX_FAILURES_ALL) {
     throw new HttpError(429, 'too_many_attempts', 'Too many failed tries. Wait 15 minutes.');
   }
 

@@ -6,7 +6,7 @@
 - Node.js 20+
 - A free Cloudflare account
 - A free Gemini API key (for receipt parsing; the app still reads receipts offline without it)
-- For OTA releases: the GitHub CLI (`gh`) signed in, and a public GitHub repo to hold APKs
+- For OTA releases: the GitHub CLI (`gh`) signed in, and a private GitHub repo to hold APKs
 
 ## 1. Backend
 
@@ -15,13 +15,17 @@ cd worker
 npm install
 npx wrangler login
 npx wrangler d1 create cukup
+npx wrangler d1 create cukup-photos
 ```
 
-Copy the printed `database_id` into `worker/wrangler.toml`, replacing `REPLACE_WITH_YOUR_D1_DATABASE_ID`. Then create the schema and seed data:
+Copy each printed `database_id` into its block in `worker/wrangler.toml` (receipt photos live apart from the entries, so they can never fill up the same database). Then create the schema and seed data:
 
 ```bash
 npx wrangler d1 migrations apply cukup --remote
+npx wrangler d1 migrations apply cukup-photos --remote
 ```
+
+An hourly job (`[triggers]` in `wrangler.toml`) moves photos from the older layout and clears those of long-deleted entries.
 
 Set the secrets:
 
@@ -86,12 +90,12 @@ Open Settings > Detect payments and allow notification access. Because the app i
 ## 3. Shipping an update
 
 ```powershell
-.\scripts\release.ps1 -Repo your-name/your-releases-repo -Notes "What changed"
+.\scripts\release.ps1 -Name 2.3.1 -Notes "What changed" -Repo your-name/your-private-builds-repo
 ```
 
 Releases go to a **private** repo; the Worker hands builds to signed-in phones. Once: create a fine-grained GitHub token with read-only "Contents" access to that repo only, run `npx wrangler secret put GITHUB_TOKEN` and paste it, and set `RELEASES_REPO` in `wrangler.toml` to the repo's owner/name.
 
-Apply any new migrations first (`npx wrangler d1 migrations apply cukup --remote`) and deploy the Worker, because a new app version may rely on them. The script bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
+Apply any new migrations first (`npx wrangler d1 migrations apply cukup --remote`) and deploy the Worker, because a new app version may rely on them. The script stops if the repo is public, bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
 
 ## Publishing the source
 
