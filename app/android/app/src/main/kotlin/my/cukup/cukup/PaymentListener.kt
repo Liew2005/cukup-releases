@@ -234,7 +234,7 @@ class PaymentListener : NotificationListenerService() {
         PaymentInbox.remember(this, seen)
         PaymentPrompt.show(this, seen, quiet = false)
         PaymentLocation.capture(this, id, DetectCtx.load(this)) // where you were, if "Save where I paid" is on
-        PaymentForce.ask(this, id) // "Ask right after I pay": the Confirm screen over whatever is open
+        PaymentForce.ask(this, id, PaymentForce.OPEN_DELAY_MS) // "Ask right after I pay": the Confirm screen, once the payment app is done
     }
 }
 
@@ -245,6 +245,7 @@ class PaymentListener : NotificationListenerService() {
 object PaymentPrompt {
     private const val CHANNEL = "detected_v2"
     private const val OLD_CHANNEL = "detected_payments"
+    private const val QUIET_CHANNEL = "detected_quiet" // when the full-screen card will open: no banner dropping down
     const val ACTION_SAVE = "my.cukup.cukup.DETECTED_SAVE"
     const val ACTION_IGNORE = "my.cukup.cukup.DETECTED_IGNORE"
     const val EXTRA_CONFIRM = "confirm_detected_id"
@@ -258,6 +259,10 @@ object PaymentPrompt {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Detected payments", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Pops up when Cukup notices a payment, so you can save or delete it"
         })
+        nm.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, "Detected payments (quiet)", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Used while Ask right after I pay is on: the full-screen card asks, so this waits quietly in the shade"
+        })
+        val quietly = PaymentForce.willOpen(c)
         val ctx = DetectCtx.load(c)
         val pay = PaymentDetect.payType(s.kind, s.card, ctx.cards)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -275,7 +280,7 @@ object PaymentPrompt {
         }
         val amount = String.format(Locale.US, "RM %,.2f", s.cents / 100.0)
         val body = listOfNotNull(ctx.categoryFor(s.shop), s.card ?: PaymentDetect.payLabel(pay), s.app).joinToString(" · ")
-        val b = Notification.Builder(c, CHANNEL)
+        val b = Notification.Builder(c, if (quietly) QUIET_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_cukup)
             .setContentTitle("$amount · ${s.shop ?: s.app}")
             .setContentText(body)

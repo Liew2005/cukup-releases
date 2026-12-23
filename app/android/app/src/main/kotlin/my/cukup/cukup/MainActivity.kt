@@ -39,6 +39,9 @@ class MainActivity : FlutterFragmentActivity() {
                 PaymentForce.later(this, call.arguments as String)
                 moveTaskToBack(true)
                 result.success(true)
+            } else if (call.method == "covered") {
+                PaymentForce.covered(this, call.arguments as String)
+                result.success(true)
             } else if (call.method == "leave") {
                 moveTaskToBack(true) // back to the app that was open before the Confirm screen
                 result.success(true)

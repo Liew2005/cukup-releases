@@ -134,7 +134,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                       ? 'Opens a full-screen card over whatever app you are in as soon as a payment is detected: Save, Split bill, Delete, or Later.'
                       : _overlay
                           ? 'On. Later asks again after 10 minutes. If the phone is locked, it opens when you unlock.'
-                          : 'Needs â€œDisplay over other appsâ€. Tap Allow below, then turn it on for Cukup.',
+                          : 'Needs “Display over other apps”. Tap Allow below, then turn it on for Cukup.',
                   style: TextStyle(fontSize: 12, color: _forced && !_overlay ? Brand.danger : Brand.muted),
                 ),
                 value: _forced,
@@ -145,13 +145,13 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
               if (_forced && !_overlay)
                 const ListTile(
                   leading: Icon(Icons.open_in_new, color: Brand.forest),
-                  title: Text('Allow â€œDisplay over other appsâ€', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)),
+                  title: Text('Allow “Display over other apps”', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)),
                   onTap: openOverlaySettings,
                 ),
               const Divider(height: 1, color: Brand.line),
               SwitchListTile(
                 title: const Text('Evening check at 9 pm', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('One reminder if any of todayâ€™s payments are not saved yet.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                subtitle: const Text('One reminder if any of today’s payments are not saved yet.', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 value: _evening,
                 activeThumbColor: Brand.paper,
                 activeTrackColor: Brand.forest,

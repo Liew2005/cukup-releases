@@ -119,7 +119,7 @@ class ConfirmChoice {
 /// Payments noticed from notifications that still need a Save or Delete. Nothing becomes an entry without a Save:
 /// on the banner (picked up here the next time the app is open), on the Home card, or on the Confirm sheet.
 class DetectedController extends Notifier<List<Detected>> {
-  bool _busy = false;
+  Future<bool>? _running; // the reload in progress, so a second caller waits for it instead of reading an old list
   Map<String, String> _cards = const {}; // card name (lower case) -> credit_card | debit
   final Map<String, Cat> _guess = {}; // detection id -> the category it would be saved under
 
@@ -184,9 +184,21 @@ class DetectedController extends Notifier<List<Detected>> {
 
   /// Reads what the listener left and saves anything whose banner Save was tapped. Returns true when an entry was written.
   /// [sync] false leaves the upload to the caller (the background run waits for it before Android stops it).
-  Future<bool> refresh({bool sync = true}) async {
-    if (_busy) return false;
-    _busy = true;
+  /// A reload already running is waited for and its result returned, so the Confirm screen never reads a stale list.
+  Future<bool> refresh({bool sync = true}) {
+    final running = _running;
+    if (running != null) return running;
+    final next = reload(sync: sync);
+    _running = next;
+    next.whenComplete(() {
+      if (identical(_running, next)) _running = null;
+    });
+    return next;
+  }
+
+  /// One read of the inbox (see [refresh]). Overridden in tests.
+  @visibleForTesting
+  Future<bool> reload({bool sync = true}) async {
     Inbox? inbox;
     try {
       try {
@@ -225,9 +237,21 @@ class DetectedController extends Notifier<List<Detected>> {
     } catch (_) {
       if (inbox != null) state = inbox.pending; // whatever went wrong, still show what is waiting
       return false;
-    } finally {
-      _busy = false;
     }
+  }
+
+  /// Saved or deleted already: in the app (the done list) or on the banner (an act line in the inbox).
+  Future<bool> isAnswered(String id) async {
+    if ((await _done()).contains(id)) return true;
+    final mine = '"id":"$id"';
+    return const LineSplitter().convert(await _readFile()).any((l) => l.contains('"k":"act"') && l.contains(mine));
+  }
+
+  /// The Confirm screen that opened by itself was covered (another page of the payment app): bring it back once.
+  Future<void> reportCovered(String id) async {
+    try {
+      await _channel.invokeMethod('covered', id);
+    } catch (_) {}
   }
 
   /// Writes the entry. Returns false when it already exists or categories have not loaded yet.

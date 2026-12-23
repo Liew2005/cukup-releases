@@ -2,6 +2,12 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.1.2 (build 17), 23 December 2026
+
+- The payment card no longer says "Already dealt with" for a payment you just made. It waits for the payment to arrive (up to 5 seconds) and only says that when it really was saved or deleted.
+- The card now opens about 6 seconds after the payment, so TNG or your bank app can show its confirmation page first and the card lands on top. While the card is on, the banner waits quietly in the notification shade instead of dropping down, and it is cleared when the card opens. If the card still gets covered right after opening, it comes back once.
+- Fixed garbled quotes in Settings > Detect payments.
+
 ## 2.1.1 (build 16), 17 December 2026
 
 - Updates now come from your own server, and only to a signed-in phone. Builds move to a private repo, so the app can no longer be downloaded by anyone else.

@@ -155,8 +155,11 @@ class ConfirmPage extends ConsumerStatefulWidget {
   ConsumerState<ConfirmPage> createState() => _ConfirmPageState();
 }
 
-class _ConfirmPageState extends ConsumerState<ConfirmPage> {
+class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingObserver {
   final _amount = TextEditingController();
+  bool _answered = false; // saved or deleted earlier, so Already dealt with is true
+  bool _leaving = false; // Save, Delete, Later or Split bill was tapped: leaving the app is on purpose
+  final _openedAt = DateTime.now();
   final _shop = TextEditingController();
   final _note = TextEditingController();
   String? _method;
@@ -172,24 +175,51 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.forced) WidgetsBinding.instance.addObserver(this);
     Future.microtask(_load);
+  }
+
+  /// Opened by itself and pushed into the background soon after without an answer: most likely the payment app
+  /// showed another page on top. Android brings it back once, a few seconds later.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s != AppLifecycleState.paused || _leaving || _d == null) return;
+    if (DateTime.now().difference(_openedAt).inSeconds > 20) return;
+    _leaving = true;
+    ref.read(detectedProvider.notifier).reportCovered(widget.id);
+    if (mounted) context.pop(); // it opens fresh when it comes back
   }
 
   @override
   void dispose() {
+    if (widget.forced) WidgetsBinding.instance.removeObserver(this);
     _amount.dispose();
     _shop.dispose();
     _note.dispose();
     super.dispose();
   }
 
+  /// Finds the payment. Right after it was made its line may still be landing, so look again for up to 5 seconds
+  /// before saying anything; Already dealt with only when it really was saved or deleted.
   Future<void> _load() async {
     final c = ref.read(detectedProvider.notifier);
-    await c.refresh(); // the banner may have been tapped while the app was closed
-    final d = ref.read(detectedProvider).where((x) => x.id == widget.id).firstOrNull;
+    Detected? d;
+    var answered = false;
+    for (var tries = 0; tries < 6; tries++) {
+      await c.refresh(); // the banner may have been tapped while the app was closed
+      d = ref.read(detectedProvider).where((x) => x.id == widget.id).firstOrNull;
+      if (d != null) break;
+      if (await c.isAnswered(widget.id)) {
+        answered = true;
+        break;
+      }
+      if (!mounted) return;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
     if (!mounted) return;
     setState(() {
       _d = d;
+      _answered = answered;
       _loading = false;
       if (d != null) {
         _amount.text = (d.cents / 100).toStringAsFixed(2);
@@ -240,17 +270,22 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
 
   /// Done: back to where you were. Opened by itself, that is the app you were using before the payment.
   void _close() {
+    _leaving = true;
     if (mounted) context.pop();
     if (widget.forced) leaveToPreviousApp();
   }
 
   Future<void> _later() async {
+    _leaving = true;
     await askAgainLater(widget.id);
     if (mounted) context.pop();
   }
 
   /// Split bill: the camera for the receipt, then Check and save with this payment filled in.
-  void _split() => context.pushReplacement('/split/${widget.id}');
+  void _split() {
+    _leaving = true; // the camera opens next
+    context.pushReplacement('/split/${widget.id}');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -261,12 +296,21 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> {
 
     final Widget body;
     if (_loading) {
-      body = const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: Brand.forest)));
+      body = const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(color: Brand.forest),
+            SizedBox(height: 14),
+            Text('Loading this payment…', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
     } else if (d == null) {
       body = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Already dealt with', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text(_answered ? 'Already dealt with' : 'Could not find this payment', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        const Text('This payment was saved or deleted earlier.', style: TextStyle(color: Brand.muted)),
+        Text(_answered ? 'This payment was saved or deleted earlier.' : 'It may still be arriving. If it came through, it waits on Home under Did you pay these?', style: const TextStyle(color: Brand.muted)),
         const SizedBox(height: 16),
         FilledButton(onPressed: _close, child: const Text('Close')),
       ]);

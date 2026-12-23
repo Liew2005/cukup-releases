@@ -30,6 +30,13 @@ object PaymentForce {
     private const val LATER_MS = 10 * 60 * 1000L
     private const val EVENING_HOUR = 21
     private val waiting = LinkedHashSet<String>() // detections that arrived while the phone was locked
+    private val comebacks = HashSet<String>() // detections already brought back once after being covered
+    const val OPEN_DELAY_MS = 6_000L // lets TNG or the bank app show its confirmation page first
+    private const val COMEBACK_MS = 3_000L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** The card will open by itself for new payments, so the banner can stay quiet. */
+    fun willOpen(c: Context): Boolean = DetectCtx.load(c).forced && canOverlay(c)
 
     fun canOverlay(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c)
 
@@ -42,8 +49,13 @@ object PaymentForce {
     /** Saved or deleted on the banner, or in the app. */
     fun answered(c: Context, id: String): Boolean = PaymentInbox.isAnswered(c, id) || id in DetectCtx.load(c).done
 
-    /** A new payment, or its Later ran out: open the Confirm screen now, or as soon as the phone is unlocked. */
-    fun ask(c: Context, id: String) {
+    /** A new payment (after [OPEN_DELAY_MS]), its Later ran out, or it was covered: open the Confirm screen. */
+    fun ask(c: Context, id: String, delayMs: Long = 0L) {
+        if (delayMs > 0) {
+            val app = c.applicationContext
+            main.postDelayed({ ask(app, id) }, delayMs)
+            return
+        }
         if (!DetectCtx.load(c).forced || !canOverlay(c) || answered(c, id)) return
         if (locked(c)) {
             synchronized(waiting) { waiting.add(id) }
@@ -58,7 +70,14 @@ object PaymentForce {
         ids.lastOrNull { !answered(c, it) }?.let { open(c, it) }
     }
 
+    /** The Confirm screen was pushed into the background right after opening: bring it back once. */
+    fun covered(c: Context, id: String) {
+        synchronized(comebacks) { if (!comebacks.add(id)) return }
+        ask(c, id, COMEBACK_MS)
+    }
+
     private fun open(c: Context, id: String) {
+        PaymentPrompt.cancel(c, id) // the card replaces the banner
         try {
             c.startActivity(
                 Intent(c, MainActivity::class.java)
