@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../types';
 import { normIso } from '../util';
+import { ACCOUNT_COLS } from './payment_methods';
 import { changedSince } from './transactions';
 
 export const sync = new Hono<AppEnv>();
@@ -16,7 +17,7 @@ sync.get('/', async (c) => {
   const db = c.env.DB;
   const [cats, methods, settings, bills, recurring, ledger, state] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT id, name, kind, sort_order, cap_default FROM categories ORDER BY sort_order, id'),
-    db.prepare('SELECT id, name, type, sort_order FROM payment_methods ORDER BY sort_order, id'),
+    db.prepare(`SELECT ${ACCOUNT_COLS} FROM payment_methods ORDER BY sort_order, id`),
     db.prepare('SELECT key, value FROM settings ORDER BY key'),
     db.prepare('SELECT * FROM bills ORDER BY due_date, id'),
     db.prepare('SELECT * FROM recurring WHERE deleted_at IS NULL ORDER BY day_of_month, id'),

@@ -7,8 +7,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/accounts.dart';
 import '../core/pay_notif.dart';
-import '../core/pay_types.dart';
+import '../core/push_body.dart' show clip;
 import '../core/time.dart';
 import 'db.dart';
 import 'location.dart' show locationOn;
@@ -164,7 +165,24 @@ class DetectedController extends Notifier<List<Detected>> {
 
   List<PayMethod> _methods = const [];
 
-  /// Your payment method named like the app it came from ("TNG eWallet"), if you have one.
+  Future<void> _readMethods() async {
+    try {
+      final m = await _db.watchPaymentMethods().first.timeout(const Duration(seconds: 5));
+      _methods = m.isEmpty ? builtInMethods : m;
+    } catch (_) {
+      if (_methods.isEmpty) _methods = builtInMethods;
+    }
+  }
+
+  /// The account a payment goes under: the one behind its card, else the one named like the app, else by kind of payment.
+  /// A card seen for the first time gives its own name, and becomes an account when the payment is saved.
+  String? accountFor(Detected d, String? pay) {
+    final card = d.card;
+    if (card != null) return accountOfCard(_methods, card)?.name ?? clip(card, 40);
+    return methodFor(d) ?? (pay == null ? null : accountNameFor(_methods.isEmpty ? builtInMethods : _methods, pay));
+  }
+
+  /// Your account named like the app it came from ("TNG eWallet"), if you have one.
   String? methodFor(Detected d) {
     final app = d.app.toLowerCase();
     return _methods.where((m) => m.name.toLowerCase() == app || app.startsWith(m.name.toLowerCase()) || m.name.toLowerCase().startsWith(app)).firstOrNull?.name;
@@ -226,12 +244,7 @@ class DetectedController extends Notifier<List<Detected>> {
       } catch (_) {
         _cards = const {};
       }
-      try {
-        final m = await _db.watchPaymentMethods().first.timeout(const Duration(seconds: 5));
-        _methods = m.isEmpty ? builtInMethods : m;
-      } catch (_) {
-        _methods = builtInMethods;
-      }
+      await _readMethods();
       inbox = readInbox(await _readFile(), await _done());
       var changed = false;
       final saved = <String>[];
@@ -303,7 +316,8 @@ class DetectedController extends Notifier<List<Detected>> {
     final cat = cats.where((x) => x.id == c.categoryId).firstOrNull ?? await _categoryFor(merchant, cats);
     if (cat == null) return _Stored.notYet;
     final pay = c.paymentType ?? d.paymentType(_cards) ?? 'credit_card';
-    final method = c.paymentMethod ?? d.card ?? methodFor(d) ?? payTypeLabels[pay];
+    await _readMethods(); // an account may have been renamed since the last look
+    final method = c.paymentMethod ?? accountFor(d, pay);
     final note = (c.note ?? '').trim();
     final now = nowIso();
     await _db.saveTxn(
@@ -335,13 +349,13 @@ class DetectedController extends Notifier<List<Detected>> {
     return _Stored.now;
   }
 
-  /// A card seen in Google Wallet becomes one of your payment methods, so it can be picked by hand later.
+  /// A card seen in Google Wallet becomes one of your accounts, so it can be picked by hand later.
   /// Best effort: offline, it is simply added the next time a payment with that card is saved.
   Future<void> _addCardMethod(String card, String type) async {
-    if (_methods.any((m) => m.name.toLowerCase() == card.toLowerCase())) return;
+    if (accountOfCard(_methods, card) != null) return;
     try {
       final api = ref.read(apiProvider);
-      await api.addPaymentMethod(card, type);
+      await api.addPaymentMethod({'name': clip(card, 40), 'type': type, 'wallet_name': clip(card, 80), 'last4': endDigits(card)});
       await refreshPaymentMethods(api, _db);
     } catch (_) {}
   }

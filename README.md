@@ -11,8 +11,8 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.3.0-1f6f4a)
-![Tests](https://img.shields.io/badge/tests-184%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Version](https://img.shields.io/badge/version-2.4.0-1f6f4a)
+![Tests](https://img.shields.io/badge/tests-202%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -24,7 +24,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 
 ## Download
 
-Current version: **2.3.0** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Builds are **not public at the moment**: the app is in private use, and updates are delivered only to signed-in phones through its own server.
+Current version: **2.4.0** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Builds are **not public at the moment**: the app is in private use, and updates are delivered only to signed-in phones through its own server.
 
 To run Cukup yourself, deploy your own Worker and build the app from this source (see [Getting started](#getting-started)).
 
@@ -37,7 +37,7 @@ It is a personal project I designed, built, and use every day. It covers the ful
 ## What's new in 2.0
 
 - **Catches payments for you.** TNG, ShopeePay, Grab, Google Wallet taps and 7 Malaysian banks: a banner drops down with the amount, shop and category. Nothing is saved until you tap Save.
-- **Your own payment methods.** "AmBank Visa", "TNG", "Cash", each with the right rules, editable from any form.
+- **Accounts as cards.** "AmBank Visa", "TNG", "Cash": slide through them to see what you spent with each. Only the last 4 digits of a card are ever kept.
 - **Where you paid.** Optional: each entry notes where you were, with Open in Maps.
 - **Receipt photos kept.** Zoom into the original receipt from the entry.
 - **Re-split any bill.** Tap a bill on a friend's page and change who had what.
@@ -62,7 +62,7 @@ Full history in the [changelog](docs/CHANGELOG.md).
 | **Payment detection** | Reads payment notifications from TNG, ShopeePay, Grab, Google Wallet and AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB. A banner offers Save or Delete; nothing is logged until you tap Save. Optionally, a full-screen card opens right after you pay (Save, Split bill, Delete, Later), with a 9 pm check for anything left. |
 | **Split a payment from its receipt** | Split bill on a detected payment opens the camera; tick who had what and your share is saved as that payment, with each friend's part on their page. |
 | **Receipt scanning** | Text is read on the phone (ML Kit), then structured by Gemini through the backend, with an offline parser as backup. Quantity-aware review, and the photo is kept with the entry. |
-| **Quick add** | Where, description, category and payment method, with the keypad and Save always on screen. |
+| **Quick add** | Where, description, category and account, with the keypad and Save always on screen. |
 | **Screenshot import** | Share a TNG or bank payment screenshot to Cukup; amount, payee, reference and date are filled in. |
 | **Where you paid** | Optional. Each entry notes where you were, including detected payments, with Open in Maps. |
 
@@ -71,7 +71,7 @@ Full history in the [changelog](docs/CHANGELOG.md).
 | Feature | What it does |
 |---|---|
 | **Weekly cap** | A weekly limit with carry-over that is always recomputed from your entries. |
-| **Categories and payment methods** | Your own, editable from any form; each category decides whether it counts toward the cap. |
+| **Categories and accounts** | Your own, editable from any form; each category decides whether it counts toward the cap. |
 | **Bills and recurring** | SPayLater and other bills, plus rent, salary and subscriptions that post themselves. |
 | **Insights and Month in review** | Totals, category donut, 8-week trend, and a monthly summary with a reminder on the 1st. |
 | **Search and filters** | Activity filtered by period, payment type, direction and outside-the-cap, with a running total. |

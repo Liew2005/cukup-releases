@@ -27,7 +27,7 @@ void main() {
     const today = '2026-11-14'; // a Saturday; the week is 9 to 15 Nov
     final all = [
       t('2026-11-14', 1000, shop: 'Mixue'),
-      t('2026-11-10', 2800, shop: 'Weng Hoe Auto', cat: 3, pay: 'credit_card'),
+      t('2026-11-10', 2800, shop: 'Sample Auto', cat: 3, pay: 'credit_card'),
       t('2026-11-03', 9000, shop: 'TNB', cat: 4, cap: false, note: 'electricity'),
       t('2026-10-20', 500, shop: 'Kopitiam'),
       t('2026-11-05', 150000, shop: 'Allowance', cat: 8, direction: 'income'),
@@ -41,8 +41,8 @@ void main() {
     });
 
     test('periods run Monday to Sunday and by calendar month', () {
-      expect(shops(const TxnFilter(period: 'week')), ['Mixue', 'Weng Hoe Auto']);
-      expect(shops(const TxnFilter(period: 'month')), ['Mixue', 'Weng Hoe Auto', 'TNB', 'Allowance']);
+      expect(shops(const TxnFilter(period: 'week')), ['Mixue', 'Sample Auto']);
+      expect(shops(const TxnFilter(period: 'month')), ['Mixue', 'Sample Auto', 'TNB', 'Allowance']);
       expect(shops(const TxnFilter(period: 'last_month')), ['Kopitiam']);
       expect(shops(const TxnFilter(period: 'custom', from: '2026-11-03', to: '2026-11-05')), ['TNB', 'Allowance']);
       expect(periodRange(const TxnFilter(period: 'month'), today), (from: '2026-11-01', to: '2026-11-30'));
@@ -50,14 +50,14 @@ void main() {
     });
 
     test('paid with and outside-the-cap only look at spending', () {
-      expect(shops(const TxnFilter(paymentType: 'credit_card')), ['Weng Hoe Auto']);
+      expect(shops(const TxnFilter(paymentType: 'credit_card')), ['Sample Auto']);
       expect(shops(const TxnFilter(outsideCap: true)), ['TNB']);
       expect(shops(const TxnFilter(paymentType: 'ewallet')).contains('Allowance'), isFalse);
     });
 
     test('search matches shop, note and category, and filters combine', () {
       expect(shops(const TxnFilter(query: 'ELECTR')), ['TNB']);
-      expect(shops(const TxnFilter(query: 'transport')), ['Weng Hoe Auto']);
+      expect(shops(const TxnFilter(query: 'transport')), ['Sample Auto']);
       expect(shops(const TxnFilter(query: 'mixue', period: 'last_month')), isEmpty);
       expect(shops(const TxnFilter(direction: 'income')), ['Allowance']);
       expect(shops(const TxnFilter(categoryId: 1, period: 'month')), ['Mixue']);

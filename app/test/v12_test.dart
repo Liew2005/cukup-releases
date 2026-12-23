@@ -76,6 +76,9 @@ void main() {
       );
       await db.queuePhoto('wait-1', 'put');
       await db.customStatement('ALTER TABLE pending_ops DROP COLUMN rejected');
+      for (final c in ['bank', 'last4', 'color', 'wallet_name']) {
+        await db.customStatement('ALTER TABLE payment_methods DROP COLUMN $c'); // added in version 8
+      }
       await db.customStatement('PRAGMA user_version = 6');
       await db.close();
 
@@ -103,6 +106,9 @@ void main() {
       await db.customStatement('ALTER TABLE txns DROP COLUMN lng');
       await db.customStatement('ALTER TABLE txns DROP COLUMN place');
       await db.customStatement('ALTER TABLE pending_ops DROP COLUMN rejected'); // added in version 7
+      for (final c in ['bank', 'last4', 'color', 'wallet_name']) {
+        await db.customStatement('ALTER TABLE payment_methods DROP COLUMN $c'); // added in version 8
+      }
       await db.customStatement('PRAGMA user_version = 5');
       await db.close();
 

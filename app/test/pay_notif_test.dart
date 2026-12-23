@@ -7,7 +7,7 @@ void main() {
   const pay1 = '{"k":"pay","id":"a1","t":1000,"app":"TNG eWallet","kind":"wallet","title":"Paid","text":"You paid RM 5.00 to Mixue","cents":500,"shop":"Mixue"}';
   const pay2 = '{"k":"pay","id":"b2","t":2000,"app":"CIMB","kind":"bank","title":"","text":"RM 9.00 spent","cents":900}';
   const pay3 = '{"k":"pay","id":"c3","t":3000,"app":"HLB","kind":"bank","title":"","text":"RM 1.00 paid","cents":100}';
-  const tap = '{"k":"pay","id":"d4","t":4000,"app":"Google Wallet","kind":"card","title":"WENG HOE","text":"MYR28.00 with AmBank Visa","cents":2800,"shop":"WENG HOE","card":"AmBank Visa"}';
+  const tap = '{"k":"pay","id":"d4","t":4000,"app":"Google Wallet","kind":"card","title":"SAMPLE","text":"MYR28.00 with AmBank Visa","cents":2800,"shop":"SAMPLE","card":"AmBank Visa"}';
   const skip = '{"k":"skip","t":1500,"app":"ShopeePay","kind":"wallet","title":"Sale","text":"9.9 is here"}';
 
   test('sorts what is waiting, what to save, and what is finished', () {

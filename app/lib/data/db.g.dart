@@ -387,8 +387,55 @@ class $PaymentMethodsTable extends PaymentMethods
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _bankMeta = const VerificationMeta('bank');
   @override
-  List<GeneratedColumn> get $columns => [id, name, type, sortOrder];
+  late final GeneratedColumn<String> bank = GeneratedColumn<String>(
+    'bank',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _last4Meta = const VerificationMeta('last4');
+  @override
+  late final GeneratedColumn<String> last4 = GeneratedColumn<String>(
+    'last4',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<String> color = GeneratedColumn<String>(
+    'color',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _walletNameMeta = const VerificationMeta(
+    'walletName',
+  );
+  @override
+  late final GeneratedColumn<String> walletName = GeneratedColumn<String>(
+    'wallet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    type,
+    sortOrder,
+    bank,
+    last4,
+    color,
+    walletName,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -426,6 +473,30 @@ class $PaymentMethodsTable extends PaymentMethods
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('bank')) {
+      context.handle(
+        _bankMeta,
+        bank.isAcceptableOrUnknown(data['bank']!, _bankMeta),
+      );
+    }
+    if (data.containsKey('last4')) {
+      context.handle(
+        _last4Meta,
+        last4.isAcceptableOrUnknown(data['last4']!, _last4Meta),
+      );
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    }
+    if (data.containsKey('wallet_name')) {
+      context.handle(
+        _walletNameMeta,
+        walletName.isAcceptableOrUnknown(data['wallet_name']!, _walletNameMeta),
+      );
+    }
     return context;
   }
 
@@ -451,6 +522,22 @@ class $PaymentMethodsTable extends PaymentMethods
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      bank: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bank'],
+      ),
+      last4: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last4'],
+      ),
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color'],
+      ),
+      walletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}wallet_name'],
+      ),
     );
   }
 
@@ -465,11 +552,19 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
   final String name;
   final String type;
   final int sortOrder;
+  final String? bank;
+  final String? last4;
+  final String? color;
+  final String? walletName;
   const PayMethod({
     required this.id,
     required this.name,
     required this.type,
     required this.sortOrder,
+    this.bank,
+    this.last4,
+    this.color,
+    this.walletName,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -478,6 +573,18 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
     map['name'] = Variable<String>(name);
     map['type'] = Variable<String>(type);
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || bank != null) {
+      map['bank'] = Variable<String>(bank);
+    }
+    if (!nullToAbsent || last4 != null) {
+      map['last4'] = Variable<String>(last4);
+    }
+    if (!nullToAbsent || color != null) {
+      map['color'] = Variable<String>(color);
+    }
+    if (!nullToAbsent || walletName != null) {
+      map['wallet_name'] = Variable<String>(walletName);
+    }
     return map;
   }
 
@@ -487,6 +594,16 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
       name: Value(name),
       type: Value(type),
       sortOrder: Value(sortOrder),
+      bank: bank == null && nullToAbsent ? const Value.absent() : Value(bank),
+      last4: last4 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(last4),
+      color: color == null && nullToAbsent
+          ? const Value.absent()
+          : Value(color),
+      walletName: walletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(walletName),
     );
   }
 
@@ -500,6 +617,10 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
       name: serializer.fromJson<String>(json['name']),
       type: serializer.fromJson<String>(json['type']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      bank: serializer.fromJson<String?>(json['bank']),
+      last4: serializer.fromJson<String?>(json['last4']),
+      color: serializer.fromJson<String?>(json['color']),
+      walletName: serializer.fromJson<String?>(json['walletName']),
     );
   }
   @override
@@ -510,22 +631,44 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
       'name': serializer.toJson<String>(name),
       'type': serializer.toJson<String>(type),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'bank': serializer.toJson<String?>(bank),
+      'last4': serializer.toJson<String?>(last4),
+      'color': serializer.toJson<String?>(color),
+      'walletName': serializer.toJson<String?>(walletName),
     };
   }
 
-  PayMethod copyWith({int? id, String? name, String? type, int? sortOrder}) =>
-      PayMethod(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        type: type ?? this.type,
-        sortOrder: sortOrder ?? this.sortOrder,
-      );
+  PayMethod copyWith({
+    int? id,
+    String? name,
+    String? type,
+    int? sortOrder,
+    Value<String?> bank = const Value.absent(),
+    Value<String?> last4 = const Value.absent(),
+    Value<String?> color = const Value.absent(),
+    Value<String?> walletName = const Value.absent(),
+  }) => PayMethod(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    type: type ?? this.type,
+    sortOrder: sortOrder ?? this.sortOrder,
+    bank: bank.present ? bank.value : this.bank,
+    last4: last4.present ? last4.value : this.last4,
+    color: color.present ? color.value : this.color,
+    walletName: walletName.present ? walletName.value : this.walletName,
+  );
   PayMethod copyWithCompanion(PaymentMethodsCompanion data) {
     return PayMethod(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       type: data.type.present ? data.type.value : this.type,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      bank: data.bank.present ? data.bank.value : this.bank,
+      last4: data.last4.present ? data.last4.value : this.last4,
+      color: data.color.present ? data.color.value : this.color,
+      walletName: data.walletName.present
+          ? data.walletName.value
+          : this.walletName,
     );
   }
 
@@ -535,13 +678,18 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('type: $type, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('bank: $bank, ')
+          ..write('last4: $last4, ')
+          ..write('color: $color, ')
+          ..write('walletName: $walletName')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, type, sortOrder);
+  int get hashCode =>
+      Object.hash(id, name, type, sortOrder, bank, last4, color, walletName);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -549,7 +697,11 @@ class PayMethod extends DataClass implements Insertable<PayMethod> {
           other.id == this.id &&
           other.name == this.name &&
           other.type == this.type &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.bank == this.bank &&
+          other.last4 == this.last4 &&
+          other.color == this.color &&
+          other.walletName == this.walletName);
 }
 
 class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
@@ -557,17 +709,29 @@ class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
   final Value<String> name;
   final Value<String> type;
   final Value<int> sortOrder;
+  final Value<String?> bank;
+  final Value<String?> last4;
+  final Value<String?> color;
+  final Value<String?> walletName;
   const PaymentMethodsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.type = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.bank = const Value.absent(),
+    this.last4 = const Value.absent(),
+    this.color = const Value.absent(),
+    this.walletName = const Value.absent(),
   });
   PaymentMethodsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     required String type,
     this.sortOrder = const Value.absent(),
+    this.bank = const Value.absent(),
+    this.last4 = const Value.absent(),
+    this.color = const Value.absent(),
+    this.walletName = const Value.absent(),
   }) : name = Value(name),
        type = Value(type);
   static Insertable<PayMethod> custom({
@@ -575,12 +739,20 @@ class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
     Expression<String>? name,
     Expression<String>? type,
     Expression<int>? sortOrder,
+    Expression<String>? bank,
+    Expression<String>? last4,
+    Expression<String>? color,
+    Expression<String>? walletName,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (type != null) 'type': type,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (bank != null) 'bank': bank,
+      if (last4 != null) 'last4': last4,
+      if (color != null) 'color': color,
+      if (walletName != null) 'wallet_name': walletName,
     });
   }
 
@@ -589,12 +761,20 @@ class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
     Value<String>? name,
     Value<String>? type,
     Value<int>? sortOrder,
+    Value<String?>? bank,
+    Value<String?>? last4,
+    Value<String?>? color,
+    Value<String?>? walletName,
   }) {
     return PaymentMethodsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       type: type ?? this.type,
       sortOrder: sortOrder ?? this.sortOrder,
+      bank: bank ?? this.bank,
+      last4: last4 ?? this.last4,
+      color: color ?? this.color,
+      walletName: walletName ?? this.walletName,
     );
   }
 
@@ -613,6 +793,18 @@ class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (bank.present) {
+      map['bank'] = Variable<String>(bank.value);
+    }
+    if (last4.present) {
+      map['last4'] = Variable<String>(last4.value);
+    }
+    if (color.present) {
+      map['color'] = Variable<String>(color.value);
+    }
+    if (walletName.present) {
+      map['wallet_name'] = Variable<String>(walletName.value);
+    }
     return map;
   }
 
@@ -622,7 +814,11 @@ class PaymentMethodsCompanion extends UpdateCompanion<PayMethod> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('type: $type, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('bank: $bank, ')
+          ..write('last4: $last4, ')
+          ..write('color: $color, ')
+          ..write('walletName: $walletName')
           ..write(')'))
         .toString();
   }
@@ -3960,6 +4156,10 @@ typedef $$PaymentMethodsTableCreateCompanionBuilder =
       required String name,
       required String type,
       Value<int> sortOrder,
+      Value<String?> bank,
+      Value<String?> last4,
+      Value<String?> color,
+      Value<String?> walletName,
     });
 typedef $$PaymentMethodsTableUpdateCompanionBuilder =
     PaymentMethodsCompanion Function({
@@ -3967,6 +4167,10 @@ typedef $$PaymentMethodsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> type,
       Value<int> sortOrder,
+      Value<String?> bank,
+      Value<String?> last4,
+      Value<String?> color,
+      Value<String?> walletName,
     });
 
 class $$PaymentMethodsTableFilterComposer
@@ -3995,6 +4199,26 @@ class $$PaymentMethodsTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bank => $composableBuilder(
+    column: $table.bank,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get last4 => $composableBuilder(
+    column: $table.last4,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get walletName => $composableBuilder(
+    column: $table.walletName,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4027,6 +4251,26 @@ class $$PaymentMethodsTableOrderingComposer
     column: $table.sortOrder,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get bank => $composableBuilder(
+    column: $table.bank,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get last4 => $composableBuilder(
+    column: $table.last4,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get walletName => $composableBuilder(
+    column: $table.walletName,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PaymentMethodsTableAnnotationComposer
@@ -4049,6 +4293,20 @@ class $$PaymentMethodsTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => column);
+
+  GeneratedColumn<String> get last4 =>
+      $composableBuilder(column: $table.last4, builder: (column) => column);
+
+  GeneratedColumn<String> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<String> get walletName => $composableBuilder(
+    column: $table.walletName,
+    builder: (column) => column,
+  );
 }
 
 class $$PaymentMethodsTableTableManager
@@ -4088,11 +4346,19 @@ class $$PaymentMethodsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> bank = const Value.absent(),
+                Value<String?> last4 = const Value.absent(),
+                Value<String?> color = const Value.absent(),
+                Value<String?> walletName = const Value.absent(),
               }) => PaymentMethodsCompanion(
                 id: id,
                 name: name,
                 type: type,
                 sortOrder: sortOrder,
+                bank: bank,
+                last4: last4,
+                color: color,
+                walletName: walletName,
               ),
           createCompanionCallback:
               ({
@@ -4100,11 +4366,19 @@ class $$PaymentMethodsTableTableManager
                 required String name,
                 required String type,
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> bank = const Value.absent(),
+                Value<String?> last4 = const Value.absent(),
+                Value<String?> color = const Value.absent(),
+                Value<String?> walletName = const Value.absent(),
               }) => PaymentMethodsCompanion.insert(
                 id: id,
                 name: name,
                 type: type,
                 sortOrder: sortOrder,
+                bank: bank,
+                last4: last4,
+                color: color,
+                walletName: walletName,
               ),
           withReferenceMapper: (p0) => p0
               .map(

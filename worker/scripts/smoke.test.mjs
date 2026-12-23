@@ -287,6 +287,58 @@ test('payment methods: add, rename, retype, delete; entries keep their method na
   await api('DELETE', '/transactions/' + id2);
 });
 
+test('accounts: bank, last 4 digits and colour are kept, and a whole card number is refused', async () => {
+  const name = 'Acc ' + uid().slice(1, 9);
+  const made = await api('POST', '/payment-methods', { name, type: 'credit_card', bank: 'RHB', last4: '1234', color: 'red' });
+  assert.equal(made.status, 201);
+  const m = made.json.payment_method;
+  assert.deepEqual([m.bank, m.last4, m.color, m.wallet_name], ['RHB', '1234', 'red', null]);
+  assert.equal((await api('PUT', '/payment-methods/' + m.id, { last4: '4111111111111111' })).status, 400);
+  assert.equal((await api('PUT', '/payment-methods/' + m.id, { last4: 'abcd' })).status, 400);
+  assert.equal((await api('PUT', '/payment-methods/' + m.id, { color: 'url(x)' })).status, 400);
+  const moved = (await api('PUT', '/payment-methods/' + m.id, { sort_order: 3 })).json;
+  assert.deepEqual([moved.payment_method.last4, moved.payment_method.color, moved.renamed_at], ['1234', 'red', null]); // left out: kept
+  const cleared = (await api('PUT', '/payment-methods/' + m.id, { last4: '', bank: null })).json.payment_method;
+  assert.deepEqual([cleared.bank, cleared.last4], [null, null]);
+  const inSync = (await api('GET', '/sync')).json.payment_methods.find((x) => x.id === m.id);
+  assert.equal(inSync.color, 'red');
+  await api('DELETE', '/payment-methods/' + m.id);
+});
+
+test('renaming an account carries its entries and repeating items along, and nothing else', async () => {
+  const card = 'Test Visa ' + uid().slice(1, 6) + ' ••4242';
+  const m = (await api('POST', '/payment-methods', { name: card, type: 'credit_card' })).json.payment_method;
+  const mine = uid(), other = uid(), rec = uid();
+  const entry = (extra) => ({ spent_at: today, merchant: 'Rename test', amount_cents: 700, category_id: spendCat, payment_type: 'credit_card', source: 'manual', ...extra });
+  await api('PUT', '/transactions/' + mine, entry({ payment_method: card.toUpperCase() }));
+  await api('PUT', '/transactions/' + other, entry({ payment_method: 'Another card' }));
+  await api('PUT', '/recurring/' + rec, { title: 'Phone plan', direction: 'spend', amount_cents: 4000, category_id: spendCat, payment_type: 'credit_card', payment_method: card, day_of_month: 3 });
+  const to = 'Shell card ' + uid().slice(1, 6);
+  const res = (await api('PUT', '/payment-methods/' + m.id, { name: to })).json;
+  assert.equal(res.payment_method.wallet_name, card); // so Google Wallet payments still find it
+  assert.ok(res.renamed_at);
+  const got = (await api('GET', '/transactions/' + mine)).json.transaction;
+  assert.equal(got.payment_method, to);
+  assert.equal(got.updated_at, res.renamed_at); // phones pick the change up on their next sync
+  assert.equal((await api('GET', '/transactions/' + other)).json.transaction.payment_method, 'Another card');
+  assert.equal((await api('GET', '/recurring')).json.recurring.find((r) => r.id === rec).payment_method, to);
+  for (const id of [mine, other]) await api('DELETE', '/transactions/' + id);
+  await api('DELETE', '/recurring/' + rec);
+  await api('DELETE', '/payment-methods/' + m.id);
+});
+
+test('renaming a built-in account also covers older entries that only have a type', async () => {
+  const cash = (await api('GET', '/payment-methods')).json.payment_methods.find((m) => m.name === 'Cash');
+  const old = uid(), pay = uid();
+  await api('PUT', '/transactions/' + old, { spent_at: today, merchant: 'Old cash', amount_cents: 100, category_id: spendCat, payment_type: 'cash', source: 'manual' });
+  await api('PUT', '/transactions/' + pay, { spent_at: today, merchant: 'Old debit', amount_cents: 100, category_id: spendCat, payment_type: 'debit', source: 'manual' });
+  await api('PUT', '/payment-methods/' + cash.id, { name: 'Wallet cash' });
+  assert.equal((await api('GET', '/transactions/' + old)).json.transaction.payment_method, 'Wallet cash');
+  assert.equal((await api('GET', '/transactions/' + pay)).json.transaction.payment_method, null);
+  await api('PUT', '/payment-methods/' + cash.id, { name: 'Cash' });
+  for (const id of [old, pay]) await api('DELETE', '/transactions/' + id);
+});
+
 test('location on an entry, and the receipt photo: upload, fetch, replace, delete, limits', async () => {
   const id = uid();
   const put = await api('PUT', '/transactions/' + id, { spent_at: today, merchant: 'Located', amount_cents: 500, category_id: spendCat, payment_type: 'cash', source: 'scan', lat: 2.9935, lng: 101.7876, place: 'Jalan Reko, Kajang' });

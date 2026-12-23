@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/accounts.dart' show accountNameFor;
 import '../core/format.dart';
 import '../core/ledger.dart';
 import '../core/push_body.dart' show maxCents;
@@ -25,7 +26,7 @@ import 'category_picker.dart';
 import 'payment_picker.dart';
 import 'once.dart';
 import 'scan_page.dart' show leaveForced;
-import '../core/pay_types.dart';
+
 import 'cap_switch.dart';
 
 
@@ -225,7 +226,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
         if (read != null && read != d.cents) _hints = [..._hints, 'The receipt says ${rm(read)} but you paid ${rm(d.cents)}. Splitting what you paid.'];
         _total = d.cents; // what you paid wins
         _payment = dc.payFor(d) ?? 'ewallet';
-        _method = d.card ?? dc.methodFor(d) ?? payTypeLabels[_payment];
+        _method = dc.accountFor(d, _payment);
         _isImport = p == null || p.isImport;
       }
     }
@@ -507,7 +508,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
             direction: const Value('spend'),
             countsTowardCap: Value(_payment != 'spaylater' && (_capOverride ?? capDefault((ref.read(categoriesProvider).asData?.value ?? const <Cat>[]).where((c) => c.id == catId).firstOrNull?.name))),
             note: Value(_note.text.trim().isEmpty ? null : _note.text.trim()),
-            paymentMethod: Value(_method ?? payTypeLabels[_payment]),
+            paymentMethod: Value(_method ?? accountNameFor(ref.read(accountsProvider), _payment)),
             source: Value(_existing?.source ?? (_isImport ? 'import' : 'scan')),
             reference: Value(_existing?.reference ?? _reference),
             confidence: Value(_confidence),
@@ -739,7 +740,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
             CategoryPicker(kind: 'spend', selected: selectedCat, onSelected: (id) => setState(() => _categoryId = id)),
             const SizedBox(height: 18),
             const FieldLabel('Paid with'),
-            PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+            PaymentPicker(selected: _method ?? accountNameFor(ref.watch(accountsProvider), _payment), onSelected: (m) => setState(() {
               _payment = m.type;
               _method = m.name;
             })),

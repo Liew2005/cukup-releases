@@ -278,7 +278,7 @@ object Health {
 }
 
 /**
- * The banner that drops from the top of the screen: "RM 28.00 · Weng Hoe Auto" with the guessed category and how it
+ * The banner that drops from the top of the screen: "RM 28.00 · Sample Auto" with the guessed category and how it
  * was paid, and Save / Delete. Nothing is recorded until Save. Tapping the banner opens the Confirm sheet in the app.
  */
 object PaymentPrompt {

@@ -11,6 +11,7 @@ import '../data/share_import.dart';
 import '../data/today.dart';
 import '../data/updater.dart';
 import '../theme/theme.dart';
+import 'account_card.dart';
 import 'cap_fix_card.dart';
 import 'confirm_sheet.dart';
 import 'friends_page.dart';
@@ -70,7 +71,8 @@ class _HomePageState extends ConsumerState<HomePage> {
           children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('Week of ${shortDate(mondayOf(today))}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Brand.muted)),
-              Row(children: [
+              const SizedBox(width: 12),
+              Flexible(child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (expired)
                   TextButton(
                     onPressed: () => context.push('/login'),
@@ -84,13 +86,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                     child: Text(refused == 1 ? '1 entry needs attention' : '$refused entries need attention', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   )
                 else
-                  Text(status, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sync.error != null ? Brand.danger : Brand.muted)),
+                  Flexible(child: Text(status, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: sync.error != null ? Brand.danger : Brand.muted))),
                 IconButton(
                   icon: Badge(isLabelVisible: updateReady, backgroundColor: Brand.amber, smallSize: 9, child: const Icon(Icons.tune_rounded)),
                   tooltip: updateReady ? 'Settings (an update is ready)' : 'Settings',
                   onPressed: () => context.push('/settings'),
                 ),
-              ]),
+              ])),
             ]),
             const SizedBox(height: 14),
             Text(over ? 'Over the cap by' : 'Left this week', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Brand.muted)),
@@ -111,10 +113,12 @@ class _HomePageState extends ConsumerState<HomePage> {
             const DetectedCard(),
             const CapFixCard(),
             const SweepOfferCard(),
-            WeekBars(daily: ref.watch(weekDailyProvider).asData?.value ?? const {}, capCents: cap, today: today),
+            const AccountsRow(),
             const SizedBox(height: 22),
             FilledButton(onPressed: () => context.push('/quick'), child: const Text('+ Quick add')),
-            const SizedBox(height: 12),
+            const SizedBox(height: 22),
+            WeekBars(daily: ref.watch(weekDailyProvider).asData?.value ?? const {}, capCents: cap, today: today),
+            const SizedBox(height: 22),
             const FriendsCard(),
             const SizedBox(height: 26),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [

@@ -2,6 +2,19 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.4.0 (build 19), 23 December 2026
+
+**Accounts**
+- Your payment methods are now accounts: cards you slide through, each with what you spent this month or in all, its share of the total and the entries behind it.
+- An account has a name, type, bank, last 4 digits and a colour. The full card number is never asked for or kept.
+- A small row of the cards sits on Home, above Quick add. The week chart moved below it.
+- Renaming an account renames it on its old entries too, so its total stays whole. Google Wallet payments still find a renamed card.
+- Entries of deleted accounts stay, together on one grey card.
+- Hold a card to move, edit or delete it.
+
+**Smaller things**
+- Filled buttons use Cukup's own font, like everything else.
+
 ## 2.3.0 (build 18), 23 December 2026
 
 A full read of the code, and everything it turned up.

@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/accounts.dart' show accountNameFor;
 import '../core/format.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/location.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
-import '../core/pay_types.dart';
+
 import 'cap_switch.dart';
 import 'category_picker.dart';
 import 'payment_picker.dart';
@@ -150,7 +151,7 @@ class _AddPageState extends ConsumerState<AddPage> with Once {
             amountCents: cents!,
             categoryId: catId!,
             paymentType: payment,
-            paymentMethod: Value(income ? null : (_method ?? payTypeLabels[payment])),
+            paymentMethod: Value(income ? null : (_method ?? accountNameFor(ref.read(accountsProvider), payment))),
             createdAt: old?.createdAt ?? now,
             updatedAt: now,
             receiptTotalCents: Value((old?.receiptTotalCents ?? 0) >= cents ? old?.receiptTotalCents : null), // a share cannot be more than its receipt
@@ -222,7 +223,7 @@ class _AddPageState extends ConsumerState<AddPage> with Once {
             if (_direction == 'spend') ...[
               const SizedBox(height: 18),
               const FieldLabel('Paid with'),
-              PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+              PaymentPicker(selected: _method ?? accountNameFor(ref.watch(accountsProvider), _payment), onSelected: (m) => setState(() {
                 _payment = m.type;
                 _method = m.name;
               })),

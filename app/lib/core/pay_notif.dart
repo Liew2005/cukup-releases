@@ -15,7 +15,7 @@ class Detected {
   final String text;
   final int cents;
   String? shop; // read from the wording; a second app reporting the same payment can fill it in
-  String? card; // "AmBank BonusLink Visa", for Google Wallet taps
+  String? card; // "Sample Points Visa", for Google Wallet taps
   final List<String> alsoSeenBy = []; // other apps that reported this same payment
   String? chosenPay; // credit_card | debit picked on the banner the first time a card was seen
   String via = 'app'; // where Save was tapped: banner | app

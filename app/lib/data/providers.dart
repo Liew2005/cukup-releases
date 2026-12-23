@@ -16,6 +16,7 @@ import 'scan_service.dart';
 import 'sweeps.dart' show sweepTickProvider;
 import 'db.dart';
 import 'today.dart';
+import '../core/accounts.dart';
 import '../core/cap_rule.dart';
 import '../core/push_body.dart';
 import '../core/time.dart';
@@ -378,13 +379,39 @@ Future<void> refreshCategories(ApiClient api, AppDatabase db, [List<dynamic>? ro
 Future<void> refreshPaymentMethods(ApiClient api, AppDatabase db, [List<dynamic>? rows]) async {
   final next = [
     for (final r in rows ?? await api.paymentMethods())
-      PayMethod(id: (r as Map)['id'] as int, name: r['name'] as String, type: r['type'] as String, sortOrder: (r['sort_order'] ?? 0) as int),
+      PayMethod(
+        id: (r as Map)['id'] as int,
+        name: r['name'] as String,
+        type: r['type'] as String,
+        sortOrder: (r['sort_order'] ?? 0) as int,
+        bank: r['bank'] as String?,
+        last4: r['last4'] as String?,
+        color: r['color'] as String?,
+        walletName: r['wallet_name'] as String?,
+      ),
   ];
   if (setEquals((await db.getPaymentMethods()).toSet(), next.toSet())) return;
   await db.replacePaymentMethods([for (final m in next) m.toCompanion(false)]);
 }
 
-/// Your payment methods, or the five built-in types until the server has sent its list.
+/// Changes an account on the server, and gives this phone's entries its new name when it has one.
+Future<void> changeAccount(ApiClient api, AppDatabase db, PayMethod account, Map<String, dynamic> body) async {
+  final at = await api.putPaymentMethod(account.id, body);
+  if (at != null) await db.renameAccount(account.name, body['name'] as String, at);
+}
+
+/// Your accounts as a plain list, for screens.
+final accountsProvider = Provider<List<PayMethod>>((ref) => ref.watch(paymentMethodsProvider).asData?.value ?? builtInMethods);
+
+/// What each account comes to: this month (true) or all time (false).
+final accountTotalsProvider = Provider.family<List<AccountTotal>, bool>((ref, month) => accountTotals(
+      ref.watch(txnsProvider).asData?.value ?? const [],
+      ref.watch(accountsProvider),
+      month: month,
+      today: ref.watch(todayProvider),
+    ));
+
+/// Your accounts, or the five built-in types until the server has sent its list.
 final paymentMethodsProvider = StreamProvider<List<PayMethod>>((ref) => ref.watch(dbProvider).watchPaymentMethods().map((l) => l.isEmpty ? builtInMethods : l));
 
 const builtInMethods = [

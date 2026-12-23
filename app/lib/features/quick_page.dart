@@ -29,7 +29,8 @@ String payMethodKey(String shop) => 'paymethod.${shop.toLowerCase().replaceAll(R
 /// Fast spending entry: where, a description, category, how you paid, the amount, save.
 /// Splitting with friends sits behind a switch so the page stays short.
 class QuickPage extends ConsumerStatefulWidget {
-  const QuickPage({super.key});
+  const QuickPage({super.key, this.accountId});
+  final int? accountId; // already picked, when opened from an account
   @override
   ConsumerState<QuickPage> createState() => _QuickPageState();
 }
@@ -55,6 +56,12 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
   void initState() {
     super.initState();
     _spot = SpotGrab(ref.read(dbProvider));
+    final a = ref.read(accountsProvider).where((x) => x.id == widget.accountId).firstOrNull;
+    if (a != null) {
+      _method = a.name;
+      _payType = a.type;
+      _methodManual = true;
+    }
   }
 
   @override

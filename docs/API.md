@@ -43,13 +43,15 @@ Entry fields: `spent_at`, `merchant`, `amount_cents`, `direction` (`spend`/`inco
 | PUT | `/categories/:id` | Rename, reorder (`sort_order`) or change `cap_default`. "Other" and "Other income" cannot be renamed. |
 | DELETE | `/categories/:id` | Moves the category's entries, repeating items and shop rules to "Other" / "Other income", then removes it. The two fallbacks cannot be deleted. |
 
-## Payment methods
+## Payment methods (accounts)
+
+The app calls these accounts. The route kept its older name so earlier versions go on working.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/payment-methods` | Your payment methods: `{ id, name, type, sort_order }`. Starts with E-wallet, Debit, Credit card, Cash and SPayLater. |
-| POST | `/payment-methods` | Body `{ name, type }`. `type` is `cash`, `debit`, `ewallet`, `credit_card` or `spaylater`. Names are unique (case-insensitive), up to 40 methods. |
-| PUT | `/payment-methods/:id` | Rename, change type or reorder (`sort_order`). |
+| GET | `/payment-methods` | Your accounts: `{ id, name, type, sort_order, bank, last4, color, wallet_name }`. Starts with E-wallet, Debit, Credit card, Cash and SPayLater. |
+| POST | `/payment-methods` | Body `{ name, type }`, plus optional `bank`, `last4` (exactly 4 digits), `color` (`red`, `blue`, `teal`, `plum`, `olive`, `grey`, `forest`) and `wallet_name` (what Google Wallet calls the card). `type` is `cash`, `debit`, `ewallet`, `credit_card` or `spaylater`. Names are unique (case-insensitive), up to 40 accounts. |
+| PUT | `/payment-methods/:id` | Change any of those, or `sort_order`. Fields left out keep their value. A new name is also put on the account's entries and repeating items; `renamed_at` in the answer is the time they were given. |
 | DELETE | `/payment-methods/:id` | Removes it from the list. Entries keep the name they were saved with. The last method cannot be deleted. |
 
 | GET, PUT, DELETE | `/bills`, `/bills/:id` | Bills such as SPayLater. |

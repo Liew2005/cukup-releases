@@ -30,7 +30,15 @@
 
 **Custom categories.** Settings > Categories lists spending and income categories. Add your own, rename, drag to reorder, and set whether each one counts toward the weekly cap. The same can be done on the spot from any entry form: "+ New" at the end of the category chips adds one, and holding a chip opens rename and delete. Deleting a category moves its entries, repeating items and shop rules to Other (or Other income), so nothing is lost. Categories live on the server, so changes need a connection.
 
-**Payment methods.** Your own named methods, such as "AmBank Visa", "Maybank debit" or "TNG", each with a type (cash, debit, e-wallet, credit card, SPayLater). The type keeps the rules: SPayLater stays out of the weekly cap. Add, rename, retype or delete them from Settings > Payment methods or on the spot from any form. An entry keeps the method's name, so renaming or deleting a method never changes old entries. A Google Wallet card you answer "credit" or "debit" for is added as a method automatically. Insights lists spending by method.
+**Accounts.** Each card, wallet and cash is an account, such as "AmBank Visa", "Maybank debit" or "TNG". On the Accounts screen (Home > Accounts, or Settings) they are cards to slide through, each with what you spent this month or in all, its share of the total, and the entries behind it. "Add spending" opens Quick add with that account picked. Hold a card to move, edit or delete it.
+
+- **Details:** name, type, bank, last 4 digits and a colour. Only the last 4 digits are kept; a full card number that is pasted is cut down on the spot, and the server refuses anything longer.
+- **Type** (cash, debit, e-wallet, credit card, SPayLater) keeps the rules: SPayLater stays out of the weekly cap.
+- **Totals** are spending only, with your own share of split bills, so all cards add up to the overall total.
+- **Renaming** an account renames it on its entries too. **Deleting** one keeps its entries, together on a "Deleted accounts" card; adding an account with the same name brings them back.
+- **Google Wallet:** a card you answer "credit" or "debit" for is added as an account by itself, and its payments still find it after you rename it.
+
+Changing accounts needs a connection. Insights lists spending by account.
 
 ## Plan
 

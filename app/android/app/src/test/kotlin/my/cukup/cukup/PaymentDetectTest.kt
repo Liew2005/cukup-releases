@@ -43,11 +43,11 @@ class PaymentDetectTest {
     @Test
     fun googleWalletTap() {
         // the notification from the phone: title is the shop, text is the amount and the card
-        val hit = PaymentDetect.read(gwallet, "WENG HOE AUTO CAR SERVICE", "MYR28.00 with AmBank BonusLink Visa")
+        val hit = PaymentDetect.read(gwallet, "SAMPLE AUTO CAR SERVICE", "MYR28.00 with Sample Points Visa")
         assertNotNull(hit)
         assertEquals(2800, hit!!.cents)
-        assertEquals("WENG HOE AUTO CAR SERVICE", hit.shop)
-        assertEquals("AmBank BonusLink Visa", hit.card)
+        assertEquals("SAMPLE AUTO CAR SERVICE", hit.shop)
+        assertEquals("Sample Points Visa", hit.card)
         assertEquals(1234567, PaymentDetect.read(gwallet, "Harvey Norman", "RM 12,345.67 with Visa 1234")?.cents)
         assertNull(PaymentDetect.read(gwallet, "Shell", "MYR50.00 with AmBank Visa was declined"))
         assertNull(PaymentDetect.read(gwallet, "Google Wallet", "Add a card to pay faster"))
@@ -117,8 +117,8 @@ class PaymentDetectTest {
     fun paymentTypeAndCards() {
         assertEquals("ewallet", PaymentDetect.payType("wallet", null, emptyMap()))
         assertEquals("debit", PaymentDetect.payType("bank", null, emptyMap()))
-        assertNull(PaymentDetect.payType("card", "AmBank BonusLink Visa", emptyMap())) // not told yet: ask
-        assertEquals("credit_card", PaymentDetect.payType("card", "AmBank BonusLink Visa", mapOf("ambank bonuslink visa" to "credit_card")))
+        assertNull(PaymentDetect.payType("card", "Sample Points Visa", emptyMap())) // not told yet: ask
+        assertEquals("credit_card", PaymentDetect.payType("card", "Sample Points Visa", mapOf("sample points visa" to "credit_card")))
         assertEquals("mixue kajang", PaymentDetect.shopKey("  Mixue   KAJANG "))
     }
 

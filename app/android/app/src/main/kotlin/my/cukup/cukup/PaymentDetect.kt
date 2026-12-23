@@ -82,7 +82,7 @@ object PaymentDetect {
         RegexOption.IGNORE_CASE,
     )
 
-    // Google Wallet after a tap: the title is the shop and the text is "MYR28.00 with AmBank BonusLink Visa".
+    // Google Wallet after a tap: the title is the shop and the text is "MYR28.00 with Sample Points Visa".
     private val tap = Regex("^\\s*(?:RM|MYR)\\s?$NUM\\s+with\\s+(.+?)\\s*$", RegexOption.IGNORE_CASE)
     private val tapNotSpend = Regex("\\b(refund(ed)?|declined|fail(ed)?|unsuccessful|reversed|reversal|cancel(l)?ed)\\b", RegexOption.IGNORE_CASE)
 

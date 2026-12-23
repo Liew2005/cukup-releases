@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../core/pay_types.dart';
 import '../core/time.dart';
 
 part 'db.g.dart';
@@ -16,13 +17,17 @@ class Categories extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Your own payment methods ("AmBank Visa", "TNG"). The type keeps the rules working; entries also keep the name.
+/// Your accounts ("AmBank Visa", "TNG"). The type keeps the rules working; entries also keep the name.
 @DataClassName('PayMethod')
 class PaymentMethods extends Table {
   IntColumn get id => integer()();
   TextColumn get name => text()();
   TextColumn get type => text()(); // cash | debit | ewallet | credit_card | spaylater
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get bank => text().nullable()();
+  TextColumn get last4 => text().nullable()(); // never more than the last 4 digits
+  TextColumn get color => text().nullable()(); // a key of accountColors
+  TextColumn get walletName => text().nullable()(); // what Google Wallet calls the card
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -119,7 +124,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -142,6 +147,13 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(txns, txns.place);
           }
           if (from < 7) await m.addColumn(pendingOps, pendingOps.rejected);
+          if (from >= 5 && from < 8) {
+            // before 5 the table did not exist, and was made above with these
+            await m.addColumn(paymentMethods, paymentMethods.bank);
+            await m.addColumn(paymentMethods, paymentMethods.last4);
+            await m.addColumn(paymentMethods, paymentMethods.color);
+            await m.addColumn(paymentMethods, paymentMethods.walletName);
+          }
         },
       );
 
@@ -217,7 +229,23 @@ class AppDatabase extends _$AppDatabase {
 
   Stream<List<PayMethod>> watchPaymentMethods() => (select(paymentMethods)..orderBy([(p) => OrderingTerm.asc(p.sortOrder), (p) => OrderingTerm.asc(p.id)])).watch();
 
-  Future<List<PayMethod>> getPaymentMethods() => select(paymentMethods).get();
+  Future<List<PayMethod>> getPaymentMethods() => (select(paymentMethods)..orderBy([(p) => OrderingTerm.asc(p.sortOrder), (p) => OrderingTerm.asc(p.id)])).get();
+
+  /// An account got a new name on the server: do the same to what this phone holds. [at] is the time the server gave its
+  /// own copies. A change still waiting to go up is made newer than that, or the server would take it for an old one.
+  Future<void> renameAccount(String from, String to, String at) => transaction(() async {
+        final label = payTypeLabels.entries.where((e) => e.value.toLowerCase() == from.toLowerCase()).firstOrNull?.key ?? '';
+        const paidWithIt = "direction = 'spend' AND (lower(payment_method) = lower(?2) OR (COALESCE(trim(payment_method), '') = '' AND payment_type = ?3))";
+        final after = DateTime.parse(at).toUtc().add(const Duration(milliseconds: 1)).toIso8601String();
+        final names = [Variable.withString(to), Variable.withString(from), Variable.withString(label)];
+        await customUpdate(
+          'UPDATE txns SET payment_method = ?1, updated_at = CASE WHEN updated_at < ?4 AND id IN (SELECT entity_id FROM pending_ops) THEN ?4 ELSE updated_at END WHERE $paidWithIt',
+          variables: [...names, Variable.withString(after)],
+          updates: {txns},
+        );
+        await customUpdate('UPDATE recurring_items SET payment_method = ?1 WHERE $paidWithIt', variables: names, updates: {recurringItems});
+        await customUpdate('UPDATE kv SET value = ?1 WHERE "key" LIKE \'paymethod.%\' AND lower(value) = lower(?2)', variables: names.sublist(0, 2), updates: {kv});
+      });
 
   Future<void> replacePaymentMethods(List<PaymentMethodsCompanion> rows) => transaction(() async {
         await delete(paymentMethods).go();

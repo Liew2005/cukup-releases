@@ -145,8 +145,10 @@ class ApiClient {
 
   Future<List<dynamic>> bills() async => ((await _send('GET', '/bills')) as Map)['bills'] as List<dynamic>;
   Future<List<dynamic>> paymentMethods() async => ((await _send('GET', '/payment-methods')) as Map)['payment_methods'] as List<dynamic>;
-  Future<void> addPaymentMethod(String name, String type) => _send('POST', '/payment-methods', body: {'name': name, 'type': type});
-  Future<void> putPaymentMethod(int id, Map<String, dynamic> body) => _send('PUT', '/payment-methods/$id', body: body);
+  Future<void> addPaymentMethod(Map<String, dynamic> body) => _send('POST', '/payment-methods', body: body);
+
+  /// Returns the time the server put on the account's entries when it got a new name, else null.
+  Future<String?> putPaymentMethod(int id, Map<String, dynamic> body) async => ((await _send('PUT', '/payment-methods/$id', body: body)) as Map)['renamed_at'] as String?;
   Future<void> deletePaymentMethod(int id) => _send('DELETE', '/payment-methods/$id');
   /// Returns the new category's id.
   Future<int> addCategory(String name, String kind, bool capDefault) async =>

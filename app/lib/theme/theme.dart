@@ -43,7 +43,7 @@ ThemeData buildTheme() {
         foregroundColor: Brand.paper,
         minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        textStyle: const TextStyle(fontFamily: 'PlusJakartaSans', fontWeight: FontWeight.w800, fontSize: 16), // a button's style replaces the app's, font included
       ),
     ),
     snackBarTheme: SnackBarThemeData(

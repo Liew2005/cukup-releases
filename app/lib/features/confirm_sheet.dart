@@ -9,7 +9,7 @@ import '../data/detected.dart';
 import '../data/forced_cards.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
-import '../core/pay_types.dart';
+
 import 'cap_switch.dart';
 import 'category_picker.dart';
 import 'payment_picker.dart';
@@ -137,7 +137,7 @@ class _DetectedRow extends ConsumerWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${rm(d.cents)} · ${d.merchant}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              Text([c.guessFor(d)?.name, d.card ?? c.methodFor(d) ?? payTypeLabels[c.payFor(d)], d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+              Text([c.guessFor(d)?.name, c.accountFor(d, c.payFor(d)), d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
             ]),
           ),
           TextButton(onPressed: () => _save(context, ref), style: TextButton.styleFrom(foregroundColor: Brand.forest), child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -315,7 +315,7 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
         _shop.text = d.merchant;
         _catId = c.guessFor(d)?.id;
         _pay = c.payFor(d);
-        _method = d.card ?? c.methodFor(d) ?? payTypeLabels[_pay];
+        _method = c.accountFor(d, _pay);
       }
     });
     if (widget.forced && d != null) cardShown(widget.id);

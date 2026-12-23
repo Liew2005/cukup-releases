@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/accounts.dart' show accountNameFor;
 import '../core/format.dart';
 import '../core/push_body.dart' show maxCents;
 import '../core/recurring.dart';
@@ -12,7 +13,7 @@ import '../data/db.dart';
 import '../data/providers.dart';
 import '../data/recurring_poster.dart';
 import '../theme/theme.dart';
-import '../core/pay_types.dart';
+
 import 'category_picker.dart';
 import 'chips.dart';
 import 'once.dart';
@@ -148,7 +149,7 @@ class _RecurringFormState extends ConsumerState<_RecurringForm> with Once {
           amountCents: Value(cents),
           categoryId: Value(catId),
           paymentType: Value(_direction == 'income' ? 'debit' : _payment),
-          paymentMethod: Value(_direction == 'income' ? null : (_method ?? payTypeLabels[_payment])),
+          paymentMethod: Value(_direction == 'income' ? null : (_method ?? accountNameFor(ref.read(accountsProvider), _payment))),
           dayOfMonth: Value(_day),
           countsTowardCap: Value(_direction == 'spend' && _payment != 'spaylater' && _counts),
           active: Value(old?.active ?? true),
@@ -205,7 +206,7 @@ class _RecurringFormState extends ConsumerState<_RecurringForm> with Once {
           if (_direction == 'spend') ...[
             const SizedBox(height: 14),
             const FieldLabel('Paid with'),
-            PaymentPicker(selected: _method ?? payTypeLabels[_payment], onSelected: (m) => setState(() {
+            PaymentPicker(selected: _method ?? accountNameFor(ref.watch(accountsProvider), _payment), onSelected: (m) => setState(() {
               _payment = m.type;
               _method = m.name;
             })),
