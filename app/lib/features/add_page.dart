@@ -8,6 +8,7 @@ import '../core/accounts.dart' show accountNameFor;
 import '../core/format.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../data/detected.dart';
 import '../data/location.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
@@ -131,7 +132,8 @@ class _AddPageState extends ConsumerState<AddPage> with Once {
     });
     final income = _direction == 'income';
     final payment = income ? 'debit' : _payment;
-    if (widget.editId == null && !await confirmNotDuplicate(context, ref, merchant: name, amountCents: cents!, date: _date, direction: _direction)) {
+    final dup = widget.editId != null ? const DupResult(DupAnswer.save) : await askDuplicate(context, ref, merchant: name, amountCents: cents!, date: _date, direction: _direction);
+    if (dup.answer != DupAnswer.save) {
       if (mounted) setState(() => _saving = false);
       return;
     }
@@ -169,6 +171,7 @@ class _AddPageState extends ConsumerState<AddPage> with Once {
           const [],
         );
     if (!income) await db.learnRule(name, catId);
+    if (dup.waiting != null) await ref.read(detectedProvider.notifier).combine(dup.waiting!, id);
     sync.run();
     if (spot == null) grab?.addLater(db, id, sync.run); // Save does not wait for the location
     if (mounted) context.pop();

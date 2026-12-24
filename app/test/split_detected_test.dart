@@ -45,7 +45,7 @@ class _FakeLedger extends LedgerController {
   Future<void> saveSplit(String txnId, Map<String, dynamic>? split, List<Debt> debts) async {}
 }
 
-final _paid = Detected(id: 'n1', at: DateTime.utc(2026, 12, 17, 4).millisecondsSinceEpoch, app: 'TNG eWallet', kind: 'wallet', title: 'Payment', text: '', cents: 6145, shop: 'QL Maxincome Sdn Bhd');
+final _paid = Detected(id: 'n1', at: DateTime.utc(2026, 12, 17, 4).millisecondsSinceEpoch, app: 'TNG eWallet', kind: 'wallet', title: 'Payment', text: '', cents: 6145, shop: 'Contoh Mart Sdn Bhd');
 
 Detected _more(String id, int cents) => Detected(id: id, at: DateTime.utc(2026, 12, 17, 5).millisecondsSinceEpoch, app: 'TNG eWallet', kind: 'wallet', title: 'Payment', text: '', cents: cents, shop: 'Shop $id');
 
@@ -125,7 +125,7 @@ void main() {
     final save = find.textContaining('Save RM');
     await tester.scrollUntilVisible(save, 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(save);
-    await tester.pumpAndSettle();
+    await _settle(tester); // the same-payment check reads the entries first
 
     final t = await db.getTxn('det-n1');
     expect(t, isNotNull, reason: 'saved under the detection\'s fixed id');

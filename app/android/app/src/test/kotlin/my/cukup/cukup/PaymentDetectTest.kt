@@ -140,6 +140,34 @@ class PaymentDetectTest {
     }
 
     @Test
+    fun trimmingTheLogKeepsWhatStillWaits() {
+        val day = 24 * 3600 * 1000L
+        val now = 100 * day
+        fun pay(id: String, t: Long) = """{"k":"pay","id":"$id","t":$t,"cents":500}"""
+        val early = listOf(
+            pay("waiting", now - day), """{"k":"merge","id":"waiting","t":1,"app":"CIMB"}""", """{"k":"loc","id":"waiting","lat":3.0,"lng":101.0}""",
+            pay("done", now - day),
+            pay("deleted", now - day), """{"k":"act","id":"deleted","a":"delete","t":1}""",
+            pay("tapped", now - day), """{"k":"act","id":"tapped","a":"save","t":1}""",
+            pay("ancient", now - 61 * day),
+            """{"k":"skip","t":5,"app":"x"}""",
+        )
+        val late = (1..20).map { """{"k":"skip","t":$it,"app":"x"}""" }
+        val kept = PaymentDetect.trimLog(early + late, setOf("done"), now, keep = 20)
+        assertEquals(listOf(early[0], early[1], early[2], early[6], early[7]) + late, kept)
+        assertEquals(early, PaymentDetect.trimLog(early, emptySet(), now, keep = 20)) // small enough: untouched
+        val many = (1..30).map { pay("p$it", now) }
+        assertEquals((26..30).map { pay("p$it", now) } + late, PaymentDetect.trimLog(many + late, emptySet(), now, keep = 20, extra = 5))
+    }
+
+    @Test
+    fun weekdaysMatchTheReminderIds() {
+        assertEquals(1, PaymentDetect.isoWeekday(java.util.Calendar.MONDAY))
+        assertEquals(6, PaymentDetect.isoWeekday(java.util.Calendar.SATURDAY))
+        assertEquals(7, PaymentDetect.isoWeekday(java.util.Calendar.SUNDAY))
+    }
+
+    @Test
     fun countsTodaysUnansweredPayments() {
         val lines = listOf(
             """{"k":"pay","id":"a","t":1000,"cents":500}""",

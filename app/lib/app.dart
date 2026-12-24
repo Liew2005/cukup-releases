@@ -24,6 +24,7 @@ import 'core/month_review.dart';
 import 'core/time.dart';
 import 'features/lock_gate.dart';
 import 'features/recurring_page.dart';
+import 'features/check_page.dart';
 import 'features/review_page.dart';
 import 'features/settings_page.dart';
 import 'features/scan_page.dart';
@@ -73,6 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/month', builder: (_, _) => const MonthReviewPage()),
       GoRoute(path: '/month/:ym', builder: (_, state) => MonthReviewPage(month: state.pathParameters['ym'] == 'last' ? shiftMonth(todayKL().substring(0, 7), -1) : state.pathParameters['ym'])),
+      GoRoute(path: '/check', builder: (_, _) => const CheckPage()),
       GoRoute(path: '/detected', builder: (_, _) => const DetectedPage()),
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/friends/:id', builder: (_, state) => FriendDetailPage(id: state.pathParameters['id']!)),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/camera.dart';
 import '../data/detected.dart' show leaveToPreviousApp;
 import '../data/forced_cards.dart';
 import '../data/providers.dart';
@@ -52,7 +53,7 @@ class _ScanPageState extends ConsumerState<ScanPage> {
     setState(() => _error = null);
     final XFile? file;
     try {
-      file = await _picker.pickImage(source: source, imageQuality: 88, maxWidth: 2400);
+      file = await rememberCamera(ref.read(dbProvider), widget.detectionId == null ? 'scan' : 'split:${widget.detectionId}', () => _picker.pickImage(source: source, imageQuality: 88, maxWidth: 2400));
     } catch (_) {
       setState(() => _error = source == ImageSource.camera ? 'Could not open the camera.' : 'Could not open your photos.');
       return;

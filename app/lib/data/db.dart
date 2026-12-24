@@ -377,6 +377,7 @@ class AppDatabase extends _$AppDatabase {
   Future<String?> getKv(String key) async => (await (select(kv)..where((k) => k.key.equals(key))).getSingleOrNull())?.value;
   /// Every stored value whose key starts with [prefix].
   Future<Map<String, String>> kvPrefix(String prefix) async => {for (final r in await (select(kv)..where((k) => k.key.like('$prefix%'))).get()) r.key: r.value};
+  Future<void> dropKv(String key) => (delete(kv)..where((k) => k.key.equals(key))).go();
   Future<void> setKv(String key, String value) => into(kv).insertOnConflictUpdate(KvCompanion.insert(key: key, value: value));
 
   // ---- local writes (each one also queues a push) ----

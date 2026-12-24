@@ -2,6 +2,36 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.4.1 (build 20), 24 December 2026
+
+**Receipt photos**
+- Any spending entry can have a receipt photo: open it and tap "Add receipt photo", from the camera or the gallery. It is optional and never asked for.
+- Scanning the receipt of a payment that is already logged offers to add the photo to that entry instead of making a second one, also when the wallet and the receipt name the shop differently.
+- If a photo cannot be kept, Cukup says so.
+- A photo you just removed no longer comes back until the next sync.
+
+**Nothing logged twice**
+- When you log a payment yourself and Cukup also noticed it, it asks whether they are the same payment (same amount, within two hours), whatever the shop is called. "Same payment" keeps one entry.
+- Tapping Save on the banner for something you logged already no longer makes a second entry. It waits on Home and a notification says why.
+
+**Nothing lost**
+- Leaving Check and save with an unsaved receipt asks first.
+- A photo taken just before Android closed the app is picked up again when Cukup reopens.
+- A new card that could not be added to your accounts while offline is added on a later sync.
+- Undoing a delete also brings back a receipt photo that was still waiting to upload.
+- Payments still waiting for an answer stay on Home even when the detection log is trimmed.
+- If only the friends part of a split fails, Cukup says the entry was saved instead of "Nothing was changed".
+
+**Check my data** (Settings > Data)
+- Compares the phone with your server: entries, waiting or refused changes, and receipt photos. Fix sends and fetches what is missing.
+- Lists entries that may be the same payment, scans without a photo, and whether detection, reminders and updates work.
+
+**Also fixed**
+- An update check that fails says so, with the reason, instead of "You have the latest version".
+- The evening reminder and the Sunday summary keep coming when Cukup is not opened for a few days.
+- After Later, the banner drops down again if Android blocks the full-screen card.
+- App lock can be opened with your Cukup password when the phone's own lock cannot be used.
+
 ## 2.4.0 (build 19), 23 December 2026
 
 **Accounts**

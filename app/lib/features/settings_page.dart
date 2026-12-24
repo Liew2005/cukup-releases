@@ -218,6 +218,12 @@ class SettingsPage extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/attention'),
                 ),
+              ListTile(
+                title: const Text('Check my data'),
+                subtitle: const Text('Is everything on your server, and is anything logged twice?', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/check'),
+              ),
               if (photos != null && photos.count > 0)
                 ListTile(
                   title: const Text('Receipt photos'),

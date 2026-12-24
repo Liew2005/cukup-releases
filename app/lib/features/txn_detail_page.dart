@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
 import '../core/pay_types.dart';
 import '../core/time.dart';
+import '../data/camera.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
 import '../data/location.dart' show mapsLink;
@@ -59,7 +61,7 @@ class TxnDetailPage extends ConsumerWidget {
             textColor: Brand.amber,
             onPressed: () async {
               if (snap != null) await ledger.restoreSnapshot(snap);
-              await db.restore(t.id);
+              await undoDelete(db, t.id);
               ref.read(syncProvider.notifier).run();
             }),
       ));
@@ -154,8 +156,7 @@ class TxnDetailPage extends ConsumerWidget {
               if (t.taxCents > 0) row('Tax', rm(t.taxCents)),
               if (t.receiptTotalCents != null) row('Receipt total', rm(t.receiptTotalCents!)),
             ],
-            // A detected payment has a photo only when it was split from a scanned receipt, and then its source is scan.
-            if (t.source == 'scan' || (t.source == 'import' && !t.id.startsWith('det-'))) _ReceiptPhoto(txnId: t.id),
+            if (!income) _ReceiptPhoto(txnId: t.id),
             const SizedBox(height: 22),
             Text('Created ${_when(t.createdAt)}${t.updatedAt != t.createdAt ? ' · Edited ${_when(t.updatedAt)}' : ''}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
           ],
@@ -165,11 +166,51 @@ class TxnDetailPage extends ConsumerWidget {
   }
 }
 
-class _ReceiptPhoto extends ConsumerWidget {
+/// The entry's receipt photo, or a button to add one. Entirely up to you: an entry is complete without it.
+class _ReceiptPhoto extends ConsumerStatefulWidget {
   const _ReceiptPhoto({required this.txnId});
   final String txnId;
+  @override
+  ConsumerState<_ReceiptPhoto> createState() => _ReceiptPhotoState();
+}
 
-  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+class _ReceiptPhotoState extends ConsumerState<_ReceiptPhoto> {
+  bool _busy = false;
+  String get txnId => widget.txnId;
+
+  Future<void> _add() async {
+    if (_busy) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Brand.paper,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take a photo'), onTap: () => Navigator.pop(s, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from gallery'), onTap: () => Navigator.pop(s, ImageSource.gallery)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final db = ref.read(dbProvider);
+    final sync = ref.read(syncProvider.notifier);
+    setState(() => _busy = true);
+    final photo = await rememberCamera(db, 'photo:$txnId', () => ref.read(pickPhotoProvider)(source));
+    final kept = photo.path != null && await keepPhoto(db, photo.path!, txnId);
+    if (kept) sync.run();
+    if (photo.failed || (photo.path != null && !kept)) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('Could not keep that photo. Try again.')));
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (kept) ref.invalidate(_photoProvider(txnId));
+  }
+
+  Future<void> _remove() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -196,9 +237,23 @@ class _ReceiptPhoto extends ConsumerWidget {
       ));
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final f = ref.watch(_photoProvider(txnId)).asData?.value;
-    if (f == null) return const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final photo = ref.watch(_photoProvider(txnId));
+    final f = photo.asData?.value;
+    if (f == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _busy || photo.isLoading ? null : _add, // still looking on your server for one
+            icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+            label: Text(_busy ? 'Adding the photo...' : 'Add receipt photo (optional)'),
+            style: TextButton.styleFrom(foregroundColor: Brand.forest, padding: const EdgeInsets.symmetric(horizontal: 4), minimumSize: const Size(48, 48)),
+          ),
+        ),
+      );
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 26),
       const Text('Receipt photo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -214,7 +269,7 @@ class _ReceiptPhoto extends ConsumerWidget {
       Row(children: [
         TextButton.icon(onPressed: () => _open(context, f), icon: const Icon(Icons.zoom_in, size: 18), label: const Text('View'), style: TextButton.styleFrom(foregroundColor: Brand.forest)),
         const Spacer(),
-        TextButton(onPressed: () => _remove(context, ref), child: const Text('Remove photo', style: TextStyle(color: Brand.danger))),
+        TextButton(onPressed: _remove, child: const Text('Remove photo', style: TextStyle(color: Brand.danger))),
       ]),
     ]);
   }

@@ -66,6 +66,14 @@ class AppLockController extends Notifier<LockState> {
     return ok;
   }
 
+  /// The way in when the phone's own lock cannot be used (it was removed, or the sensor is broken): the server password.
+  /// Throws an ApiException when the server says no or cannot be reached.
+  Future<void> unlockWithPassword(String password, {String? code}) async {
+    await ref.read(authProvider.notifier).login(password, code: code);
+    state = LockState(ready: true, enabled: state.enabled, locked: false);
+    ref.read(syncProvider.notifier).run();
+  }
+
   void appPaused() {
     if (!_prompting) _pausedAt = DateTime.now();
   }

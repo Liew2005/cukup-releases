@@ -49,6 +49,15 @@ export async function photoUsage(env: Env): Promise<{ count: number; bytes: numb
   return { count, bytes, limit_bytes: PHOTO_LIMIT_BYTES };
 }
 
+/** Which entries have a photo, for the app's "Check my data". */
+export async function photoIds(env: Env): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const db of env.PHOTOS ? [env.PHOTOS, env.DB] : [env.DB]) {
+    for (const r of (await db.prepare('SELECT txn_id FROM receipt_images').all<{ txn_id: string }>()).results) ids.add(r.txn_id);
+  }
+  return [...ids];
+}
+
 /** Copies a few photos out of the entries' database. The original goes only once the copy is there in full. */
 async function moveSome(env: Env): Promise<number> {
   if (!env.PHOTOS) return 0;

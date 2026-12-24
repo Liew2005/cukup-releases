@@ -10,6 +10,7 @@ import 'app_state.dart';
 import 'ledger.dart' show ledgerStamp, syncLedger;
 import 'location.dart' show fillMissingPlaces;
 import 'receipt_photos.dart' show photoBytes;
+import 'new_cards.dart';
 import 'notifications.dart';
 import 'recurring_poster.dart';
 import 'scan_service.dart';
@@ -250,6 +251,7 @@ class SyncController extends Notifier<SyncState> {
     } on ApiException catch (e) {
       if (e.status != 404) rethrow; // an older server without payment methods: the five types are used
     }
+    if (await addWaitingCards(db, api)) await refreshPaymentMethods(api, db);
     final settings = all?['settings'] as Map<String, dynamic>? ?? await api.settings();
     for (final e in settings.entries) {
       if (await db.getKv('setting.${e.key}') != '${e.value}') await db.setKv('setting.${e.key}', '${e.value}');

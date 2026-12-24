@@ -23,7 +23,6 @@ import java.util.Locale
 object PaymentInbox {
     private const val NAME = "detected.jsonl"
     private const val MAX_BYTES = 300_000L
-    private const val KEEP_LINES = 500
     private val shown = LinkedHashMap<String, PaymentDetect.Shown>()
     private var loaded = false
     private val recent = ArrayList<PaymentDetect.Seen>()
@@ -38,7 +37,7 @@ object PaymentInbox {
         if (f.length() > MAX_BYTES) {
             // written next to it and swapped in, so the app never reads half a file
             val t = File(c.filesDir, "$NAME.tmp")
-            t.writeText(f.readLines().takeLast(KEEP_LINES).joinToString("\n") + "\n")
+            t.writeText(PaymentDetect.trimLog(f.readLines(), DetectCtx.load(c).done, System.currentTimeMillis()).joinToString("\n") + "\n")
             t.renameTo(f)
         }
     }

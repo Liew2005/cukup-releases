@@ -4,6 +4,8 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/format.dart';
+import '../core/nudges.dart';
+import '../core/pay_notif.dart';
 import '../core/time.dart';
 import 'carry.dart';
 import 'db.dart';
@@ -23,7 +25,8 @@ class NotificationService {
   static const _nudgeId = 2;
   static const _testId = 3;
   static const _monthlyId = 4;
-  static const _dailyId = 5;
+  static const _dailyBaseId = 50; // plus the weekday, 1 to 7. PaymentForce.kt cancels tonight's by the same number
+  static const _weeklyLaterId = 10; // the Sundays after the first
   static const _billBaseId = 100;
   static const _billOffsets = [3, 1, 0]; // days before the due date
 
@@ -76,6 +79,18 @@ class NotificationService {
     } catch (e) {
       return 'Reminders could not start: $e';
     }
+  }
+
+  /// Save was tapped on a banner, but you had logged the same amount yourself around then. Tapping this opens the question.
+  Future<void> askSame(Detected d, Txn mine) async {
+    if (!_ready) await init();
+    await _plugin.show(
+      id: 9000 + (d.id.hashCode & 0xfff),
+      title: 'Not saved yet: ${rm(d.cents)} at ${d.merchant}',
+      body: 'You logged ${rm(mine.amountCents)} at ${mine.merchant} yourself around then. Same payment? Tap to answer.',
+      payload: '/confirm/${d.id}',
+      notificationDetails: _details,
+    );
   }
 
   tz.TZDateTime _at9(String ymdDate, [int hour = 9]) {
@@ -185,14 +200,18 @@ class NotificationService {
     } else {
       body = 'Open Cukup to see how your week went.';
     }
-    await _plugin.zonedSchedule(
-      id: _weeklyId,
-      title: 'Your week in Cukup',
-      body: body,
-      scheduledDate: fire,
-      notificationDetails: _details,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    );
+    // The next Sundays too, so it does not go quiet when Cukup is not opened for a while. Opening it sets them again.
+    for (var week = 0; week < 4; week++) {
+      final d = parseYmd(addDays(sunday, 7 * week));
+      await _plugin.zonedSchedule(
+        id: week == 0 ? _weeklyId : _weeklyLaterId + week,
+        title: 'Your week in Cukup',
+        body: week == 0 ? body : 'Open Cukup to see how your week went.',
+        scheduledDate: tz.TZDateTime(tz.local, d.year, d.month, d.day, 20),
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   /// Each kind of reminder can be switched off: bills, daily, weekly, monthly, cap. All start on.
@@ -208,22 +227,21 @@ class NotificationService {
     return rows.first.read<int>('c') > 0;
   }
 
-  /// Evening nudge, only on a day with nothing logged. It is a single notification for the next
-  /// evening that qualifies; every save reschedules it, so logging anything cancels it.
+  /// Evening nudge, only on a day with nothing logged. The next seven evenings are set, so it keeps coming when Cukup is
+  /// not opened; every save sets them again, which takes tonight's away.
   Future<void> _scheduleDaily() async {
-    final now = tz.TZDateTime.now(tz.local);
-    var day = todayKL();
-    if (!_nudgeAt(day).isAfter(now) || await _loggedOn(day) || await _db.getKv('meta.nudge_day') == day) day = addDays(day, 1);
-    // Sunday evening already has the weekly summary.
-    if (parseYmd(day).weekday == DateTime.sunday && await isOn('weekly')) day = addDays(day, 1);
-    await _plugin.zonedSchedule(
-      id: _dailyId,
-      title: 'Anything to log today?',
-      body: 'Nothing logged yet today. Tap to add it in a few seconds.',
-      scheduledDate: _nudgeAt(day),
-      notificationDetails: _details,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    );
+    final today = todayKL();
+    final quiet = !_nudgeAt(today).isAfter(tz.TZDateTime.now(tz.local)) || await _loggedOn(today) || await _db.getKv('meta.nudge_day') == today;
+    for (final day in nudgeDays(today: today, skipToday: quiet, sundayTaken: await isOn('weekly'))) {
+      await _plugin.zonedSchedule(
+        id: _dailyBaseId + parseYmd(day).weekday,
+        title: 'Anything to log today?',
+        body: 'Nothing logged yet today. Tap to add it in a few seconds.',
+        scheduledDate: _nudgeAt(day),
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   Future<int> _weekSpent() async {

@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/painting.dart' show FileImage;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
@@ -34,15 +37,62 @@ Future<String?> shrinkPhoto(String sourcePath) async {
   return null;
 }
 
-/// Keeps a shrunk photo for a saved entry and queues it for upload.
-Future<void> keepPhoto(AppDatabase db, String shrunkPath, String txnId) async {
+/// Takes or picks a photo and shrinks it. [path] is null when nothing was picked, or ([failed]) when it could not be read.
+typedef PickPhoto = Future<({String? path, bool failed})> Function(ImageSource source);
+
+final pickPhotoProvider = Provider<PickPhoto>((_) => (source) async {
+      try {
+        final file = await ImagePicker().pickImage(source: source, imageQuality: 88, maxWidth: 2400);
+        if (file == null) return (path: null, failed: false);
+        final small = await shrinkPhoto(file.path);
+        await dropShrunk(file.path); // the picker's own copy; a photo in your gallery stays there
+        return (path: small, failed: small == null);
+      } catch (_) {
+        return (path: null, failed: true);
+      }
+    });
+
+/// Keeps a shrunk photo for a saved entry and queues it for upload. False when it could not be kept.
+Future<bool> keepPhoto(AppDatabase db, String shrunkPath, String txnId) async {
   try {
     final src = File(shrunkPath);
-    if (!await src.exists()) return;
-    await src.copy((await _fileFor(txnId)).path);
-    await src.delete();
+    if (!await src.exists()) return false;
+    final to = await _fileFor(txnId);
+    await src.copy(to.path);
+    await FileImage(to).evict(); // an earlier photo of this entry may still be in memory
     await db.queuePhoto(txnId, 'put');
-  } catch (_) {}
+    await dropShrunk(shrunkPath);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The entries that have a photo on this phone.
+Future<Set<String>> photosOnPhone() async {
+  try {
+    return {
+      await for (final f in (await _dir()).list())
+        if (f is File && f.path.endsWith('.jpg')) f.uri.pathSegments.last.replaceFirst(RegExp(r'\.jpg$'), ''),
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// Is there a photo of this entry on this phone?
+Future<bool> hasPhotoHere(String txnId) async {
+  try {
+    return await (await _fileFor(txnId)).exists();
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Undo of a delete. A photo that was still waiting to go up lost its place in the queue with the delete, so it goes in again.
+Future<void> undoDelete(AppDatabase db, String txnId) async {
+  await db.restore(txnId);
+  if (await hasPhotoHere(txnId)) await db.queuePhoto(txnId, 'put');
 }
 
 /// Throws a shrunk photo away (the entry was not saved).
@@ -99,5 +149,6 @@ Future<void> removePhoto(AppDatabase db, String txnId) async {
     final f = await _fileFor(txnId);
     if (await f.exists()) await f.delete();
   } catch (_) {}
+  _none.add(txnId); // the server still has it until the next sync: do not fetch it back
   await db.queuePhoto(txnId, 'delete');
 }

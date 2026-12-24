@@ -12,7 +12,7 @@ import { paymentMethods } from './routes/payment_methods';
 import { receipts } from './routes/receipts';
 import { transactions } from './routes/transactions';
 import { update } from './routes/update';
-import { photoUsage, upkeep } from './photos';
+import { photoIds, photoUsage, upkeep } from './photos';
 import { HttpError, type AppEnv, type Env } from './types';
 
 const app = new Hono<AppEnv>();
@@ -36,6 +36,7 @@ app.route('/payment-methods', paymentMethods);
 app.route('/parse-receipt', parse);
 app.route('/update', update); // app builds, signed-in phones only
 app.get('/photos/usage', async (c) => c.json(await photoUsage(c.env)));
+app.get('/photos/ids', async (c) => c.json({ ids: await photoIds(c.env) }));
 app.route('/', exportRoute);
 
 app.notFound((c) => c.json({ error: 'not_found', message: 'No such route' }, 404));

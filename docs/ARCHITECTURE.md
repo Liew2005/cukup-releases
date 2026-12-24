@@ -83,7 +83,7 @@ Design choices:
 
 The phone writes first and syncs when it can: push local changes, then pull anything newer (`updated_since`). Entries merge by `updated_at`. The friends ledger is a single JSON document stored in its own table; the phone is the only writer, so the newest copy wins. A local dirty flag decides whether to push. The fetch is one request (`/sync`); a server without it is asked route by route.
 
-Changes wait in a queue on the phone. A temporary failure (no connection, 5xx, 403, 408, 429) is tried again later. A change the server refuses for good is kept, marked with the reason, listed under "needs attention" and tried once more at each app start; it never blocks the changes behind it. Once per install the phone compares entry ids with the server and sends whatever the server is missing.
+Changes wait in a queue on the phone. A temporary failure (no connection, 5xx, 403, 408, 429) is tried again later. A change the server refuses for good is kept, marked with the reason, listed under "needs attention" and tried once more at each app start; it never blocks the changes behind it. Once per install, and whenever Fix is tapped in Check my data, the phone compares entry ids with the server and sends whatever the server is missing.
 
 When a sign-in runs out, only syncing stops: the app stays usable and offers "Sign in to sync".
 

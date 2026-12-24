@@ -2,7 +2,7 @@
 
 ## Capture
 
-**Receipt scan.** Photograph a receipt; text is read on the phone and structured by the server (or by offline rules when there is no connection). The review screen shows every line as quantity x unit price, lets you edit names, quantities and prices, and lets you edit or add tax and service charge. A red warning appears when items plus charges differ from the receipt total by more than 10 sen. A duplicate check asks before saving something that looks like an entry you already have (same reference, or same amount at the same shop within 36 hours).
+**Receipt scan.** Photograph a receipt; text is read on the phone and structured by the server (or by offline rules when there is no connection). The review screen shows every line as quantity x unit price, lets you edit names, quantities and prices, and lets you edit or add tax and service charge. A red warning appears when items plus charges differ from the receipt total by more than 10 sen. A duplicate check asks before saving something that looks like an entry you already have (same reference, or same amount at the same shop within 36 hours). Leaving before saving asks first, and a photo taken just before Android closed the app is picked up when it reopens.
 
 **Payment detection.** Turn on Settings > Detect payments and Cukup notices when TNG eWallet, ShopeePay, Grab, Google Wallet or a bank app (AmBank, UOB, HSBC, CIMB, GXBank, Ryt Bank, HLB) reports a payment, including bank text messages. A banner drops from the top of the screen with the amount and shop, the category Cukup would use, how it was paid, and two buttons: Save and Delete. **Nothing is recorded until you tap Save.** Tapping the banner itself opens a Confirm sheet where the amount, shop, category, payment type and the weekly-cap switch can be changed first. Anything not answered waits in a "Did you pay these?" card on Home; with more than five, "Show all" opens the full list in a sheet.
 
@@ -10,13 +10,16 @@
 - **One purchase, one prompt.** A card payment is often reported by both the bank and Google Wallet. A second app of another kind (a bank and a wallet, never two wallets) reporting the same amount within 5 minutes is merged into the first, and fills in the shop name if the first one had none.
 - **Ignored:** money coming in, top-ups, codes, adverts and failed payments.
 - **Saved straight away.** Tapping Save on the banner creates the entry in the background, updates the home-screen widget, re-checks the cap alert and syncs, without opening the app. If Android will not run the background step, the entry is created the next time the app opens instead.
-- **No doubles:** a saved entry uses a fixed id, so the same detection can never be saved twice.
+- **No doubles:** a saved entry uses a fixed id, so the same detection can never be saved twice. When you also logged the payment yourself (same amount, within two hours, under any shop name), Cukup asks whether it is the same one: "Same payment" keeps your entry and gives it the place if it had none. The banner cannot ask, so a Save there waits on Home for your answer and a notification says so.
 - **Ask right after I pay** (off until you turn it on): a full-screen card opens over whatever app you are in as soon as the payment is detected, with Save, Split bill, Delete and Later. Back does not close it. It opens about 6 seconds after the payment notification, so the wallet or bank app can show its confirmation page first, and the banner stays quiet in the shade while the card is on. If the card is covered within 20 seconds of opening, it comes back once. Later asks again after 10 minutes, also after a restart. If the phone is locked it waits until you unlock. Payments that arrive while a card is open wait their turn, and three or more come as one list with Later for all. If Android blocks the card, the banner drops down instead. Android needs "Display over other apps" for this; Settings > Detect payments takes you there.
 - **Split bill from the payment:** the camera opens for the receipt, then Check and save starts with the payment's amount, date and payment method. Tick who had each item; what you paid is the total that gets split (a note shows when the receipt total differs). It saves as that payment, so it is never logged twice, and each friend's share goes on their page. No receipt? Split evenly instead.
 - **Evening check:** at 9 pm, one reminder if any payment since 9 pm the day before is still unanswered (Settings > Detect payments, on by default).
 - **Transparent:** Settings shows exactly what was read, merged and skipped, with long numbers hidden, and can share that list to help tune the rules.
 
 **Receipt photo.** The scanned photo (or shared screenshot) is kept with the entry: shrunk to about 900 px across, stored in the app's private folder and uploaded to your server, so another phone downloads it the first time the entry is opened. Entry details show it with a tap to view full screen and pinch to zoom, and "Remove photo" deletes it from both. A scan that is cancelled throws its photo away.
+
+- **On any entry, if you like.** Every spending entry has "Add receipt photo (optional)", from the camera or the gallery. Nothing ever requires one.
+- **Scanned after paying?** When the payment is already logged, Check and save offers to add the photo to that entry instead of saving it twice. It matches the same shop and amount, or the only entry with the same amount within a day.
 
 **Where you paid.** Settings > "Save where I paid" (off until you turn it on). Each new spending entry from Quick add, Add entry or Check and save notes where the phone was, found while you fill in the form; Save does not wait for it, and a place that arrives later is added to the entry. A payment detected while Cukup is closed gets the place where the notification arrived, which needs location set to "Allow all the time"; Settings explains the step and shows whether it is done. The position is turned into a place name such as "Jalan Reko, Kajang" (offline, the name is filled in on a later sync), and entry details show it under "Where you were" with an Open in Maps button. Editing an entry keeps its original place. Location is read once per entry and never tracked.
 
@@ -85,7 +88,7 @@ Changing accounts needs a connection. Insights lists spending by account.
 - Home-screen widget showing the cap and this week's spend
 - Quick add from a Quick Settings tile (swipe down, one tap) or the launcher shortcut
 - Local notifications: bills due, daily nudge, weekly summary, cap alerts (scheduled on the device, so they work offline)
-- Fingerprint or PIN app lock
+- Fingerprint or PIN app lock, with your Cukup password as the way in when the phone's own lock cannot be used
 - CSV export through the share sheet
 - In-app updates through your own server, for a signed-in phone only
 
@@ -94,6 +97,8 @@ Changing accounts needs a connection. Insights lists spending by account.
 **What survives a new phone.** Entries, bills, repeating items, categories and the friends ledger always synced. The savings goal and sweeps, shop-to-category rules, remembered cards, reminder switches, the carry-over switch and the pay link now sync too. App lock, notification access and the detection log stay on the phone on purpose.
 
 **What the server refuses.** A change the server does not accept stays on the phone and is listed under "needs attention" (Home and Settings) with the reason, until it is fixed, deleted or accepted. It never blocks the changes behind it.
+
+**Check my data.** Settings > Data > Check my data compares every entry and receipt photo on the phone with the server, and Fix sends or fetches what is missing. It also lists a noticed payment and one you logged yourself that may be the same purchase (open one to delete it, or mark them as different), scans that have no photo, and whether payment detection, reminders and the update check work. Checking on its own changes nothing.
 
 **Signing in.** Regular use renews the sign-in. If it does run out, everything on the phone keeps working and Home offers "Sign in to sync".
 

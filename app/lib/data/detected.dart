@@ -8,16 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/accounts.dart';
+import '../core/guards.dart';
 import '../core/pay_notif.dart';
 import '../core/push_body.dart' show clip;
 import '../core/time.dart';
 import 'db.dart';
 import 'location.dart' show locationOn;
+import 'new_cards.dart';
 import 'providers.dart';
 
 const _channel = MethodChannel('cukup/share');
 const _doneKey = 'detected.done';
 const _cardsKey = 'detected.cards';
+const _toldKey = 'detected.told'; // payments a notification has already asked about (see DetectedController.untold)
 const forcedKey = 'detected.forced'; // '1': open the Confirm screen by itself right after a payment
 const eveningKey = 'detected.evening'; // '0': no 9 pm check (on unless turned off)
 
@@ -143,6 +146,7 @@ class DetectedController extends Notifier<List<Detected>> {
   Future<bool>? _running; // the reload in progress, so a second caller waits for it instead of reading an old list
   Map<String, String> _cards = const {}; // card name (lower case) -> credit_card | debit
   final Map<String, Cat> _guess = {}; // detection id -> the category it would be saved under
+  Map<String, Txn> _same = const {}; // detection id -> the entry you logged yourself that may be this payment
 
   @override
   List<Detected> build() {
@@ -159,6 +163,30 @@ class DetectedController extends Notifier<List<Detected>> {
   }
 
   AppDatabase get _db => ref.read(dbProvider);
+
+  /// Set when Save was tapped on the banner but you had logged the same amount yourself around then: it waits for an answer.
+  Txn? sameAs(Detected d) => _same[d.id];
+
+  Future<Txn?> _handLogged(Detected d) async {
+    if (await _db.getTxn(d.txnId) != null) return null; // it is an entry already
+    return findSameNow(await _db.watchTxns(limit: 300).first, cents: d.cents, at: DateTime.fromMillisecondsSinceEpoch(d.at), date: d.date, detected: true);
+  }
+
+  /// Payments that wait for an answer and have not been asked about in a notification yet. Each is handed out once.
+  Future<List<(Detected, Txn)>> untold() async {
+    Set<String> told;
+    try {
+      told = {for (final e in jsonDecode(await _db.getKv(_toldKey) ?? '[]') as List) '$e'};
+    } catch (_) {
+      told = {};
+    }
+    final out = [for (final d in state) if (_same[d.id] != null && !told.contains(d.id)) (d, _same[d.id]!)];
+    if (out.isNotEmpty) {
+      final all = [...told, for (final (d, _) in out) d.id];
+      await _db.setKv(_toldKey, jsonEncode(all.length > 100 ? all.sublist(all.length - 100) : all));
+    }
+    return out;
+  }
 
   /// The category a detection would be saved under, for showing before Save.
   Cat? guessFor(Detected d) => _guess[d.id];
@@ -248,11 +276,20 @@ class DetectedController extends Notifier<List<Detected>> {
       inbox = readInbox(await _readFile(), await _done());
       var changed = false;
       final saved = <String>[];
+      final same = <String, Txn>{};
+      final held = <Detected>[];
       for (final d in inbox.toSave) {
+        final mine = await _handLogged(d);
+        if (mine != null) {
+          same[d.id] = mine; // the banner cannot ask, so it waits on Home for an answer instead of being logged twice
+          held.add(d);
+          continue;
+        }
         final r = await _store(d, const ConfirmChoice());
         if (r == _Stored.now) changed = true;
         if (r != _Stored.notYet) saved.add(d.id); // not possible yet: the tap is on record, so it is tried again next time
       }
+      _same = same;
       if (saved.isNotEmpty) await _markDone(saved);
       for (final d in inbox.renamed) {
         changed = await _rename(d) || changed;
@@ -262,12 +299,13 @@ class DetectedController extends Notifier<List<Detected>> {
       }
       final cats = await _spendCats();
       _guess.clear();
-      for (final d in inbox.pending) {
+      final waiting = [...held, ...inbox.pending]..sort((a, b) => b.at.compareTo(a.at));
+      for (final d in waiting) {
         final c = await _categoryFor(d.merchant, cats);
         if (c != null) _guess[d.id] = c;
       }
       if (changed && sync) ref.read(syncProvider.notifier).run();
-      state = inbox.pending;
+      state = waiting;
       await _exportContext(cats);
       return changed;
     } catch (_) {
@@ -349,15 +387,17 @@ class DetectedController extends Notifier<List<Detected>> {
     return _Stored.now;
   }
 
-  /// A card seen in Google Wallet becomes one of your accounts, so it can be picked by hand later.
-  /// Best effort: offline, it is simply added the next time a payment with that card is saved.
+  /// A card seen in Google Wallet becomes one of your accounts, so its payments have a card to be on and it can be picked
+  /// by hand later. When that is not possible right now (offline, or saved from the banner) the next sync does it.
   Future<void> _addCardMethod(String card, String type) async {
     if (accountOfCard(_methods, card) != null) return;
+    await rememberCard(_db, card, type);
     try {
       final api = ref.read(apiProvider);
-      await api.addPaymentMethod({'name': clip(card, 40), 'type': type, 'wallet_name': clip(card, 80), 'last4': endDigits(card)});
-      await refreshPaymentMethods(api, _db);
-    } catch (_) {}
+      if (await addWaitingCards(_db, api)) await refreshPaymentMethods(api, _db);
+    } catch (_) {
+      // still remembered
+    }
   }
 
   /// A payment saved under the app's name ("CIMB") whose shop a second app has since supplied.
@@ -389,7 +429,7 @@ class DetectedController extends Notifier<List<Detected>> {
         'location': await locationOn(_db), // the listener reads where you are only when this is on
         'forced': await _db.getKv(forcedKey) == '1',
         'evening': await _db.getKv(eveningKey) != '0',
-        'done': (await _done()).toList().reversed.take(200).toList(), // so Later and the 9 pm check skip what the app dealt with
+        'done': (await _done()).toList().reversed.toList(), // so Later, the 9 pm check and trimming the log skip what the app dealt with
       }), flush: true);
       await f.rename('$dir/detect_ctx.json'); // swapped in whole: a payment arriving now never reads half of it
       await _rescheduleEvening();
@@ -416,6 +456,17 @@ class DetectedController extends Notifier<List<Detected>> {
     await _finish(d);
     if (r == _Stored.now) ref.read(syncProvider.notifier).run();
     return true;
+  }
+
+  /// It is the payment you logged yourself as [txnId]: that entry stays as you made it, and gets the place if it had none.
+  Future<void> combine(Detected d, String txnId) async {
+    d.via = 'same';
+    final t = await _db.getTxn(txnId);
+    if (t != null && t.deletedAt == null && t.lat == null && d.lat != null) {
+      await _db.saveTxn(t.toCompanion(true).copyWith(lat: Value(d.lat), lng: Value(d.lng), updatedAt: Value(nowIso())), await _db.getItemsCompanions(t.id));
+    }
+    await _finish(d);
+    ref.read(syncProvider.notifier).run();
   }
 
   /// Saved somewhere else (split from Check and save): clear it from the inbox, the banner and the Home card.

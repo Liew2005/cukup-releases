@@ -12,6 +12,7 @@ import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/detected.dart';
+import '../data/forced_cards.dart';
 import '../core/pay_notif.dart';
 import '../data/ledger.dart';
 import '../data/location.dart';
@@ -443,7 +444,27 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
         _error = saveFailed;
       });
 
-  void _close() => widget.forced ? leaveForced(context, ref, widget.detectionId!) : context.pop();
+  /// A scan that is not saved yet: leaving would throw it and its photo away.
+  bool get _unsaved => widget.parsed != null && widget.editId == null && !_missing;
+
+  Future<void> _close() async {
+    if (_unsaved) {
+      if (_saving) return;
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Leave without saving?'),
+          content: Text(widget.parsed!.photoPath == null ? 'This is not saved yet. Leaving now throws it away.' : 'This receipt is not saved yet. Leaving now throws away what was read and its photo.'),
+          actions: [
+            TextButton(onPressed: () => c.pop(true), child: const Text('Leave', style: TextStyle(color: Brand.danger))),
+            TextButton(onPressed: () => c.pop(false), child: const Text('Stay here', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w800))),
+          ],
+        ),
+      );
+      if (leave != true || !mounted) return;
+    }
+    widget.forced ? leaveForced(context, ref, widget.detectionId!) : context.pop();
+  }
 
   Future<void> _saveNow(List<Cat> cats) async {
     final merchant = _merchant.text.trim();
@@ -480,12 +501,24 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
       context.go('/');
       messenger
         ..clearSnackBars()
-        ..showSnackBar(const SnackBar(content: Text('Saved for your friends. Nothing added to your spending.')));
+        ..showSnackBar(SnackBar(content: Text('Saved for your friends. Nothing added to your spending${widget.parsed?.photoPath == null ? '' : ', so there is no entry to keep the photo with'}.')));
       return;
     }
-    if (widget.editId == null && _det == null && !await confirmNotDuplicate(context, ref, merchant: merchant, amountCents: share, date: _date, reference: _reference)) {
-      if (mounted) setState(() => _saving = false);
-      return;
+    DupResult? dup;
+    if (widget.editId == null) {
+      final shot = widget.parsed?.photoPath;
+      dup = await askDuplicate(context, ref,
+          merchant: merchant,
+          amountCents: share,
+          paidCents: _lines.isEmpty && _attendees.isEmpty ? share : _total,
+          date: _date,
+          reference: _reference,
+          detectedAt: _det?.at,
+          offerSame: false,
+          photoTotal: shot != null && _attendees.isEmpty && _det == null ? _total : null); // a split has to be saved as one
+      if (!mounted) return;
+      if (dup.answer == DupAnswer.addPhoto) return _photoOnly(shot!, dup.entry!);
+      if (dup.answer == DupAnswer.cancel) return setState(() => _saving = false);
     }
     final now = nowIso();
     final id = _existing?.id ?? _det?.txnId ?? _uuid.v4(); // a detected payment keeps its fixed id, so it is never logged twice
@@ -520,18 +553,26 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
           [for (final r in _rows) TxnItemsCompanion.insert(id: r.id, txnId: id, name: r.name, priceCents: r.price, included: Value(r.included))],
         );
     final photo = widget.parsed?.photoPath;
-    if (photo != null && _existing == null) {
-      await keepPhoto(ref.read(dbProvider), photo, id);
-      _photoKept = true;
-    }
-    await ref.read(dbProvider).learnRule(merchant, catId);
-    await ref.read(ledgerProvider.notifier).saveSplit(id, _splitConfig(), _debts(id, merchant)); // new or edited: friends' shares follow the receipt
-    if (_det != null) await ref.read(detectedProvider.notifier).finishElsewhere(_det!);
+    if (photo != null && _existing == null) _photoKept = await keepPhoto(db, photo, id);
+    final lost = widget.parsed != null && _existing == null && !_photoKept;
+    await kept(() => db.learnRule(merchant, catId));
+    final splitKept = await kept(() => ref.read(ledgerProvider.notifier).saveSplit(id, _splitConfig(), _debts(id, merchant))); // new or edited: friends' shares follow the receipt
+    if (_det != null) await kept(() => ref.read(detectedProvider.notifier).finishElsewhere(_det!));
+    final waiting = dup?.waiting;
+    if (waiting != null) await kept(() => ref.read(detectedProvider.notifier).combine(waiting, id));
     sync.run();
     if (spot == null) grab?.addLater(db, id, sync.run); // Save does not wait for the location
     if (!mounted) return;
-    if (widget.forced) return leaveForced(context, ref, widget.detectionId!);
     final messenger = ScaffoldMessenger.of(context);
+    if (!splitKept) {
+      if (widget.forced) ref.read(forcedCardsProvider).closed(widget.detectionId!);
+      widget.editId != null ? context.pop() : context.go('/'); // stay in Cukup so this is read, also on the card that opened by itself
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(splitLost(share)), duration: const Duration(seconds: 8)));
+      return;
+    }
+    if (widget.forced) return leaveForced(context, ref, widget.detectionId!);
     if (widget.editId != null) {
       context.pop();
     } else {
@@ -539,7 +580,28 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
     }
     messenger
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text('Saved ${rm(share)}')));
+      ..showSnackBar(SnackBar(content: Text(lost ? 'Saved ${rm(share)}, but the photo could not be kept. You can add it from the entry.' : 'Saved ${rm(share)}')));
+  }
+
+  /// The payment is logged already: the scan only gives it its receipt photo, and opens it.
+  Future<void> _photoOnly(String shot, Txn entry) async {
+    final sync = ref.read(syncProvider.notifier);
+    _photoKept = await keepPhoto(ref.read(dbProvider), shot, entry.id);
+    if (!mounted) return;
+    if (!_photoKept) {
+      return setState(() {
+        _saving = false;
+        _error = 'Could not keep the photo. Try again.';
+      });
+    }
+    sync.run();
+    final messenger = ScaffoldMessenger.of(context);
+    GoRouter.of(context)
+      ..go('/')
+      ..push('/txn/${entry.id}');
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text('Photo added to ${entry.merchant}')));
   }
 
   @override
@@ -576,7 +638,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
     final notes = <String>[..._hints, if (_via == 'offline') 'Read on your phone without the server. Double-check the numbers.'];
 
     return PopScope(
-      canPop: !widget.forced,
+      canPop: !widget.forced && !_unsaved,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _close();
       },

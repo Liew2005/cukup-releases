@@ -118,7 +118,9 @@ class _DetectedRow extends ConsumerWidget {
       context.push('/confirm/${d.id}'); // a card Cukup has not been told about: ask
       return;
     }
-    if (!await confirmNotDuplicate(context, ref, merchant: d.merchant, amountCents: d.cents, date: d.date)) return;
+    final dup = await askDuplicate(context, ref, merchant: d.merchant, amountCents: d.cents, date: d.date, detectedAt: d.at);
+    if (dup.answer == DupAnswer.same) return c.combine(d, dup.entry!.id);
+    if (dup.answer != DupAnswer.save) return;
     if (!await c.save(d) && context.mounted) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
@@ -129,6 +131,7 @@ class _DetectedRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ref.read(detectedProvider.notifier);
+    final mine = c.sameAs(d);
     return InkWell(
       onTap: () => context.push('/confirm/${d.id}'),
       child: Padding(
@@ -138,6 +141,7 @@ class _DetectedRow extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${rm(d.cents)} · ${d.merchant}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               Text([c.guessFor(d)?.name, c.accountFor(d, c.payFor(d)), d.app, shortWhen(d)].whereType<String>().join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+              if (mine != null) Text('Not saved: you logged ${rm(mine.amountCents)} at ${mine.merchant} yourself around then. Tap Save to say if it is the same.', style: const TextStyle(fontSize: 12, color: Brand.danger)),
             ]),
           ),
           TextButton(onPressed: () => _save(context, ref), style: TextButton.styleFrom(foregroundColor: Brand.forest), child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -346,7 +350,12 @@ class _ConfirmPageState extends ConsumerState<ConfirmPage> with WidgetsBindingOb
       _saving = true;
       _error = null;
     });
-    if (!await confirmNotDuplicate(context, ref, merchant: shop, amountCents: cents!, date: d.date)) {
+    final dup = await askDuplicate(context, ref, merchant: shop, amountCents: cents!, date: d.date, detectedAt: d.at);
+    if (dup.answer == DupAnswer.same) {
+      await ref.read(detectedProvider.notifier).combine(d, dup.entry!.id);
+      return _close();
+    }
+    if (dup.answer != DupAnswer.save) {
       if (mounted) setState(() => _saving = false);
       return;
     }

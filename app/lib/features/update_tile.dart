@@ -36,8 +36,10 @@ class _UpdateTileState extends ConsumerState<UpdateTile> {
   @override
   Widget build(BuildContext context) {
     final v = ref.watch(appVersionProvider).asData?.value;
-    final u = ref.watch(updateProvider).asData?.value;
-    final checking = ref.watch(updateProvider).isLoading;
+    final check = ref.watch(updateProvider);
+    final u = check.asData?.value;
+    final checking = check.isLoading;
+    final failed = check.hasError && !checking;
     final current = v == null ? 'Cukup' : 'Cukup ${v.name} (build ${v.build})';
     final String sub;
     if (_message != null) {
@@ -47,11 +49,11 @@ class _UpdateTileState extends ConsumerState<UpdateTile> {
     } else if (u != null) {
       sub = 'Version ${u.name} is ready${u.notes.isEmpty ? '' : '. ${u.notes}'}';
     } else {
-      sub = checking ? 'Checking for updates…' : 'You have the latest version';
+      sub = checking ? 'Checking for updates…' : failed ? 'Could not check for updates. ${check.error}' : 'You have the latest version';
     }
     return ListTile(
       title: Text(current),
-      subtitle: Text(sub, style: TextStyle(fontSize: 12, color: _message != null ? Brand.danger : Brand.muted)),
+      subtitle: Text(sub, style: TextStyle(fontSize: 12, color: _message != null || (failed && _progress == null) ? Brand.danger : Brand.muted)),
       trailing: u != null && _progress == null
           ? FilledButton(onPressed: _install, style: FilledButton.styleFrom(minimumSize: const Size(0, 40)), child: const Text('Update'))
           : TextButton(onPressed: checking || _progress != null ? null : () => ref.invalidate(updateProvider), child: const Text('Check', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w600))),

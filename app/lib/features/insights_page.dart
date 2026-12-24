@@ -215,7 +215,7 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
           ],
           if (_direction == 'spend' && byMethod.length > 1) ...[
             const SizedBox(height: 22),
-            const Text('By payment method', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const Text('By account', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             for (final e in byMethod)
               Padding(

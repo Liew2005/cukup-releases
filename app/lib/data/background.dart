@@ -17,8 +17,15 @@ Future<void> backgroundCallback(Uri? uri) async {
   final c = ProviderContainer();
   try {
     final saved = await c.read(detectedProvider.notifier).refresh(sync: false);
-    if (!saved) return;
     final db = c.read(dbProvider);
+    for (final (d, mine) in await c.read(detectedProvider.notifier).untold()) {
+      try {
+        await NotificationService(db).askSame(d, mine); // the banner is gone, so say why nothing was saved
+      } catch (_) {
+        // it waits on Home
+      }
+    }
+    if (!saved) return;
 
     try {
       final cap = (await loadCapInfo(db)).effective;

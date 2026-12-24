@@ -7,6 +7,7 @@ import '../core/txn_filter.dart';
 import '../data/db.dart';
 import '../data/ledger.dart';
 import '../data/providers.dart';
+import '../data/receipt_photos.dart' show undoDelete;
 import '../data/today.dart';
 import '../theme/theme.dart';
 import 'chips.dart';
@@ -250,7 +251,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
                 onPressed: () async {
                   final snap = await removed;
                   if (snap != null) await ledger.restoreSnapshot(snap);
-                  await db.restore(t.id);
+                  await undoDelete(db, t.id);
                   ref.read(syncProvider.notifier).run();
                 }),
           ));

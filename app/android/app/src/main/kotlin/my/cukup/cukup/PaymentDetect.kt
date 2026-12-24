@@ -195,6 +195,26 @@ object PaymentDetect {
         return pays.count { it !in acted && it !in done }
     }
 
+    private val actOf = Regex("\"a\":\"(\\w+)\"")
+
+    /**
+     * What stays when the log gets too big: the last [keep] lines, and before those every line of a payment that still
+     * waits for an answer (or whose banner Save the app has not picked up yet). At most [extra] payments, none older than [maxAgeMs].
+     */
+    fun trimLog(lines: List<String>, done: Set<String>, now: Long, keep: Int = 500, extra: Int = 100, maxAgeMs: Long = 60L * 24 * 3600 * 1000): List<String> {
+        if (lines.size <= keep) return lines
+        val early = lines.dropLast(keep)
+        fun kind(l: String) = kindOf.find(l)?.groupValues?.get(1)
+        fun id(l: String) = idOf.find(l)?.groupValues?.get(1)
+        val refused = lines.filter { kind(it) == "act" && actOf.find(it)?.groupValues?.get(1) != "save" }.mapNotNull { id(it) }.toSet()
+        val waiting = early.filter { kind(it) == "pay" && (timeOf.find(it)?.groupValues?.get(1)?.toLongOrNull() ?: 0L) >= now - maxAgeMs }
+            .mapNotNull { id(it) }.filter { it !in done && it !in refused }.takeLast(extra).toSet()
+        return early.filter { id(it) in waiting } + lines.takeLast(keep)
+    }
+
+    /** java.util.Calendar counts from Sunday = 1; Dart (and the reminder ids) from Monday = 1 to Sunday = 7. */
+    fun isoWeekday(calendarDay: Int): Int = (calendarDay + 5) % 7 + 1
+
     /** cash | debit | ewallet | credit_card, or null when it is a card we have not been told about yet. */
     fun payType(kind: String, card: String?, cards: Map<String, String>): String? = when (kind) {
         "wallet" -> "ewallet"

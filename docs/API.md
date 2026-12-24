@@ -90,4 +90,5 @@ Signed-in only. Builds are kept in a private GitHub repo and passed through the 
 | PUT | `/transactions/:id/receipt` | Body is the JPEG itself (`Content-Type: image/jpeg`, under 1 MB). The entry must exist. Replaces any earlier photo. |
 | DELETE | `/transactions/:id/receipt` | Removes the photo. |
 | GET | `/photos/usage` | How much of the photo database is used. |
+| GET | `/photos/ids` | The ids of the entries that have a receipt photo, for the app's Check my data. |
 | GET | `/export.csv` | All entries as CSV. Cells that start with `=`, `+`, `-` or `@` are prefixed to prevent spreadsheet formula injection. |

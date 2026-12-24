@@ -31,7 +31,7 @@ object PaymentForce {
     private const val EVENING_HOUR = 21
     private const val WAITING = "waiting" // detections that arrived while the phone was locked
     private const val LATERS = "later" // "id:time" of every Later still running
-    private const val NUDGE_ID = 5 // Flutter's "Anything to log today?" (lib/data/notifications.dart)
+    private const val NUDGE_BASE = 50 // Flutter's "Anything to log today?" is this plus the weekday, Monday 1 to Sunday 7 (lib/data/notifications.dart)
     private val comebacks = HashSet<String>() // detections already brought back once after being covered
     private val shown = HashSet<String>() // detections whose card really came up
     const val OPEN_DELAY_MS = 6_000L // lets TNG or the bank app show its confirmation page first
@@ -90,6 +90,7 @@ object PaymentForce {
     /** The Confirm screen was pushed into the background right after opening: bring it back once. */
     fun covered(c: Context, id: String) {
         synchronized(comebacks) { if (!comebacks.add(id)) return }
+        synchronized(shown) { shown.remove(id) } // it has to prove itself again, or the banner takes over
         ask(c, id, COMEBACK_MS)
     }
 
@@ -140,6 +141,7 @@ object PaymentForce {
     /** Later ran out. */
     fun laterDue(c: Context, id: String) {
         synchronized(this) { save(c, LATERS, list(c, LATERS).filter { !it.startsWith("$id:") }) }
+        synchronized(shown) { shown.remove(id) } // that was the first time: if Android blocks it now, the banner takes over
         ask(c, id)
     }
 
@@ -192,9 +194,10 @@ object PaymentForce {
     /** One reminder an evening is enough: when this check has something to say, tonight's "Anything to log today?" stays away. */
     private fun skipNudge(c: Context) {
         try {
-            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NUDGE_ID)
+            val nudge = NUDGE_BASE + PaymentDetect.isoWeekday(kl().get(Calendar.DAY_OF_WEEK))
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(nudge)
             val i = Intent().setClassName(c, "com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver")
-            PendingIntent.getBroadcast(c, NUDGE_ID, i, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let { alarms(c).cancel(it) }
+            PendingIntent.getBroadcast(c, nudge, i, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let { alarms(c).cancel(it) }
         } catch (e: Exception) {
             // both reminders come tonight
         }

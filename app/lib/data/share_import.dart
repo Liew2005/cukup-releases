@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
+import 'camera.dart';
 import 'detected.dart';
 import 'forced_cards.dart';
 import 'providers.dart';
@@ -61,5 +62,6 @@ final shareImportProvider = Provider<void>((ref) {
 
   take(); // a screenshot that opened the app from cold
   confirm(); // a banner tap that opened the app from cold
+  ref.read(recoverPhotoProvider)((route, {extra}) => route == '/scan' ? ref.read(routerProvider).go(route) : ref.read(routerProvider).push(route, extra: extra)).catchError((_) {});
   ref.onDispose(() => _channel.setMethodCallHandler(null));
 });

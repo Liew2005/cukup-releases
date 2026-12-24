@@ -5,6 +5,13 @@ import '../data/api.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
 
+String signInError(ApiException e, {required bool withCode}) => switch (e.status) {
+      0 => 'Cannot reach the server. Check your internet.',
+      401 => withCode ? 'Wrong password or code.' : 'Wrong password.',
+      429 => 'Too many tries. Wait a few minutes.',
+      _ => e.message,
+    };
+
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
   @override
@@ -55,12 +62,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       await ref.read(authProvider.notifier).login(_pw.text, code: _needsCode ? _code.text.replaceAll(' ', '') : null);
       ref.read(syncProvider.notifier).run();
     } on ApiException catch (e) {
-      setState(() => _error = switch (e.status) {
-            0 => 'Cannot reach the server. Check your internet.',
-            401 => _needsCode ? 'Wrong password or code.' : 'Wrong password.',
-            429 => 'Too many tries. Wait a few minutes.',
-            _ => e.message,
-          });
+      setState(() => _error = signInError(e, withCode: _needsCode));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

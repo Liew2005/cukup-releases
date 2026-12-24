@@ -111,6 +111,16 @@ class ApiClient {
     return (count: d['count'] as int, bytes: d['bytes'] as int, limit: d['limit_bytes'] as int);
   }
 
+  /// The entries that have a receipt photo on the server. Null when the server is from before this route.
+  Future<Set<String>?> photoIds() async {
+    try {
+      return {for (final id in ((await _send('GET', '/photos/ids')) as Map)['ids'] as List) '$id'};
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
   /// Everything a sync fetches, in one answer. Null when the server is from before this route: ask one by one.
   Future<Map<String, dynamic>?> syncAll({String? since, String? ledgerAt}) async {
     try {

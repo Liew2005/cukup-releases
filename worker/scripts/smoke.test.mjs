@@ -388,12 +388,15 @@ test('photos live in their own database: old ones are moved over whole, and spac
   const after = (await api('GET', '/photos/usage')).json;
   assert.equal(after.count - before.count, 1);
   assert.equal(after.bytes - before.bytes, 4321);
+  assert.ok((await api('GET', '/photos/ids')).json.ids.includes(id));
+  assert.equal((await fetch(BASE + '/photos/ids')).status, 401, 'only when signed in');
 
   // the hourly job (wrangler dev --test-scheduled); LEGACY is an entry whose photo smoke.ps1 put in the old place
   if (process.env.LEGACY) {
     const old = process.env.LEGACY;
     const get = () => fetch(BASE + '/transactions/' + old + '/receipt', { headers: { authorization: 'Bearer ' + token } });
     assert.equal((await get()).status, 200, 'readable before it is moved');
+    assert.ok((await api('GET', '/photos/ids')).json.ids.includes(old), 'listed before it is moved');
     assert.equal((await fetch(BASE + '/__scheduled?cron=*')).status, 200);
     const r = await get();
     assert.equal(r.status, 200, 'and after');

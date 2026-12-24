@@ -11,6 +11,7 @@ import '../core/quick.dart' show applyKey;
 import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../data/detected.dart';
 import '../data/ledger.dart';
 import '../data/location.dart';
 import '../data/providers.dart';
@@ -120,7 +121,8 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
       _error = null;
     });
     if (!mounted) return;
-    if (!await confirmNotDuplicate(context, ref, merchant: name, amountCents: cents, date: todayKL())) {
+    final dup = await askDuplicate(context, ref, merchant: name, amountCents: cents, date: todayKL(), paidCents: bill);
+    if (dup.answer != DupAnswer.save) {
       if (mounted) setState(() => _saving = false);
       return;
     }
@@ -152,16 +154,25 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
     );
     await db.learnRule(name, catId);
     await db.setKv(payMethodKey(name), method);
+    if (dup.waiting != null) await kept(() => ref.read(detectedProvider.notifier).combine(dup.waiting!, txnId));
+    var splitKept = true;
     if (_splitting && _friends.isNotEmpty) {
       final split = _split(bill);
-      await ref.read(ledgerProvider.notifier).saveSplit(txnId, {'att': _friends.toList(), 'treatAll': _treat, 'lines': const []}, [
+      splitKept = await kept(() => ref.read(ledgerProvider.notifier).saveSplit(txnId, {'att': _friends.toList(), 'treatAll': _treat, 'lines': const []}, [
         for (final f in _friends)
           if ((split[f] ?? 0) > 0) Debt(id: const Uuid().v4(), friendId: f, date: todayKL(), title: note.isEmpty ? name : '$name · $note', cents: split[f]!, items: const ['even split'], txnId: txnId),
-      ]);
+      ]));
     }
     sync.run();
     if (spot == null) _spot.addLater(db, txnId, sync.run); // Save does not wait for the location
-    if (mounted) context.pop();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    context.pop();
+    if (!splitKept) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(splitLost(cents)), duration: const Duration(seconds: 8)));
+    }
   }
 
   @override
