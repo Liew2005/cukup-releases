@@ -2,6 +2,20 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.5.0 (build 21), 24 December 2026
+
+**Log a purchase from a screenshot**
+- For online orders that send no payment notification, such as SPayLater. Turn on Settings > Detect payments > "Notice payment screenshots", then take a screenshot of the order page: a banner offers to log it, and Check and save opens filled in.
+- The payment method is suggested when the page names one of your accounts. When it does not, nothing is picked and Save asks.
+- Sharing a screenshot to Cukup goes to the same page and now reads order pages: the final total instead of a subtotal, items, order number and how it was paid.
+- A page that shows only yuan never becomes a ringgit amount: the note says what the page shows and you enter what you paid.
+- No banner when the same payment was just noticed from its notification.
+
+**Emergency fund**
+- Add money and Take out, with a date and a note, and a History where every add, take-out and weekly sweep can be changed or deleted. None of it counts as spending.
+
+**Check my data** no longer lists scans without a photo. A photo is optional, so there is nothing to fix.
+
 ## 2.4.1 (build 20), 24 December 2026
 
 **Receipt photos**

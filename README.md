@@ -12,7 +12,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
 ![Version](https://img.shields.io/badge/version-2.4.1-1f6f4a)
-![Tests](https://img.shields.io/badge/tests-225%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Tests](https://img.shields.io/badge/tests-236%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
 [Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
@@ -40,6 +40,7 @@ It is a personal project I designed, built, and use every day. It covers the ful
 - **Accounts as cards.** "AmBank Visa", "TNG", "Cash": slide through them to see what you spent with each. Only the last 4 digits of a card are ever kept.
 - **Where you paid.** Optional: each entry notes where you were, with Open in Maps.
 - **Receipt photos kept.** Zoom into the original receipt from the entry.
+- **Log it from a screenshot.** For online orders that send no notification: screenshot the order page, check what was filled in, save.
 - **Check my data.** See that everything on the phone is on your server, and spot anything logged twice.
 - **Re-split any bill.** Tap a bill on a friend's page and change who had what.
 

@@ -1,7 +1,7 @@
 ﻿import { Hono } from 'hono';
 import { HttpError, type AppEnv } from '../types';
 import { bad, readJson, todayKL } from '../util';
-import { RECEIPT_SCHEMA, reconcile, systemPrompt } from '../receipt';
+import { ORDER_SCHEMA, orderPrompt, RECEIPT_SCHEMA, reconcile, reconcileOrder, systemPrompt } from '../receipt';
 
 export const parse = new Hono<AppEnv>();
 
@@ -25,7 +25,7 @@ function readReply(body: unknown): Record<string, unknown> | null {
   }
 }
 
-async function callGemini(env: AppEnv['Bindings'], model: string, system: string, text: string, ms: number): Promise<{ status: number; body: unknown }> {
+async function callGemini(env: AppEnv['Bindings'], model: string, system: string, schema: object, text: string, ms: number): Promise<{ status: number; body: unknown }> {
   const base = env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com';
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
@@ -37,7 +37,7 @@ async function callGemini(env: AppEnv['Bindings'], model: string, system: string
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: `<receipt_text>\n${text}\n</receipt_text>` }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: RECEIPT_SCHEMA },
+        generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: schema },
       }),
     });
     let body: unknown = null;
@@ -61,7 +61,9 @@ parse.post('/', async (c) => {
   if (text.length > 8000) throw bad('text is too long (8000 characters maximum)');
 
   const cats = await c.env.DB.prepare("SELECT id, name FROM categories WHERE kind = 'spend' ORDER BY sort_order").all<{ id: number; name: string }>();
-  const system = systemPrompt(cats.results.map((r) => r.name));
+  const names = cats.results.map((r) => r.name);
+  const order = body.kind === 'order'; // a screenshot of an order or payment page instead of a paper receipt
+  const system = order ? orderPrompt(names) : systemPrompt(names);
 
   const models = c.env.GEMINI_MODEL ? [c.env.GEMINI_MODEL] : DEFAULT_MODELS;
   let used = '';
@@ -75,7 +77,7 @@ parse.post('/', async (c) => {
     if (left < MIN_TRY_MS) break;
     let r;
     try {
-      r = await callGemini(c.env, model, system, text, Math.min(left, PER_MODEL_MS));
+      r = await callGemini(c.env, model, system, order ? ORDER_SCHEMA : RECEIPT_SCHEMA, text, Math.min(left, PER_MODEL_MS));
     } catch {
       lastStatus = 504; // timeout or network error: try the next model
       continue;
@@ -101,7 +103,7 @@ parse.post('/', async (c) => {
   }
 
 
-  const result = reconcile(raw, todayKL());
+  const result = order ? reconcileOrder(raw, todayKL()) : reconcile(raw, todayKL());
 
   // Category: the model's guess. The phone knows which category you use for each shop, and its choice wins.
   let category_id: number | null = null;

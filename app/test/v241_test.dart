@@ -454,7 +454,6 @@ void main() {
       expect(c.notOnServer.map((t) => t.id).toSet(), {'gone', 'newer'});
       expect(c.notHere, 1, reason: 'one deleted on the server and never seen here is not missing');
       expect(c.photosNotOnServer, ['same']);
-      expect(c.scansWithoutPhoto!.map((t) => t.id), ['scan2']);
       expect(c.needsFix, isTrue);
     });
 

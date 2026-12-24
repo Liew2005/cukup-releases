@@ -11,6 +11,7 @@ import '../core/push_body.dart' show maxCents;
 import '../core/split_bill.dart';
 import '../core/time.dart';
 import '../data/db.dart';
+import '../core/pay_hint.dart';
 import '../data/detected.dart';
 import '../data/forced_cards.dart';
 import '../core/pay_notif.dart';
@@ -133,6 +134,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
   int get _tax => _service + _sst;
   int? _categoryId;
   String _payment = 'ewallet';
+  bool _askPay = false; // from a screenshot that does not say how it was paid: nothing is picked until you do
+  bool _payRead = false; // the account came from the screenshot
   bool? _capOverride; // null follows the category: Bills stays out of the cap
   double? _confidence;
   String? _via;
@@ -206,6 +209,18 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
       _via = p.via;
       _reference = p.reference;
       _isImport = p.isImport;
+      if (p.isImport && widget.detectionId == null) {
+        // from the database itself: opened from a banner, the list on screen may not have loaded yet
+        final mine = await ref.read(dbProvider).getPaymentMethods();
+        if (!mounted) return;
+        final a = accountForHint(mine.isEmpty ? builtInMethods : mine, p.payHint);
+        _askPay = a == null;
+        _payRead = a != null;
+        if (a != null) {
+          _payment = a.type;
+          _method = a.name;
+        }
+      }
       _hints = p.hints();
       _lines.addAll(p.items.where((i) => i.priceCents >= 0).map((i) => i.qty > 1 ? _Line(_uuid.v4(), i.name, i.qty, i.unitCents, i.qty) : _Line(_uuid.v4(), i.name, 1, i.priceCents, 1)));
       _discount = p.items.where((i) => i.priceCents < 0).fold<int>(0, (s, i) => s + i.priceCents);
@@ -479,6 +494,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
     } else if (share <= 0 && !(widget.editId == null && _attendees.any((f) => (_split[f] ?? 0) > 0))) {
       // (a saved receipt always needs some share of yours; a brand new bill your friends fully cover is saved as debts only)
       err = _lines.isEmpty ? 'Set the total above zero.' : 'Tick at least one item that is yours.';
+    } else if (_askPay && share > 0) {
+      err = 'How did you pay? Pick one under Paid with.';
     } else if (catId == null) {
       err = 'Categories have not loaded yet. Open Home once while online.';
     }
@@ -802,9 +819,17 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
             CategoryPicker(kind: 'spend', selected: selectedCat, onSelected: (id) => setState(() => _categoryId = id)),
             const SizedBox(height: 18),
             const FieldLabel('Paid with'),
-            PaymentPicker(selected: _method ?? accountNameFor(ref.watch(accountsProvider), _payment), onSelected: (m) => setState(() {
+            if (_askPay || _payRead)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_askPay ? 'The screenshot does not say. Pick one.' : 'Read from the screenshot. Tap another if it is wrong.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _askPay ? Brand.danger : Brand.muted)),
+              ),
+            PaymentPicker(selected: _askPay ? null : _method ?? accountNameFor(ref.watch(accountsProvider), _payment), onSelected: (m) => setState(() {
               _payment = m.type;
               _method = m.name;
+              _askPay = false;
+              _payRead = false;
+              _error = null;
             })),
             if (_payment == 'spaylater') const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted))),
             if (_payment != 'spaylater') CapSwitch(value: _capOverride ?? capDefault(spendCats[selectedCat]), onChanged: (v) => setState(() => _capOverride = v)),

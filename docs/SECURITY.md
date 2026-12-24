@@ -19,6 +19,7 @@ The helper scripts that set secrets read the password from a hidden prompt and p
 ## On the phone
 
 - Optional fingerprint or PIN lock covers the app on launch and after it has been in the background. When the phone's lock cannot be used, the server password (and the 6-digit code, when it is on) opens it.
+- "Notice payment screenshots" (off by default) needs access to all photos. Only new images in the Screenshots folder are looked at, on the device, and nothing about them is stored or sent until you tap Check and save. Then the text goes to the server like a receipt's.
 - Receipt photos are read on the device; the text goes to the server for parsing. A shrunk copy of the photo is kept with the entry, in app-private storage and on your own server, and can be removed from the entry's details.
 - "Ask right after I pay" is off by default. Turning it on asks for Android's "Display over other apps", which Cukup uses only to open its own Confirm screen after a detected payment. It never draws over the lock screen: a payment made while locked waits until you unlock.
 - "Save where I paid" is off by default. When on, location is read once when an entry is saved or a payment notification arrives, never continuously. The position and its place name are stored with the entry on the phone and your own server only. Place names are looked up through Android's built-in geocoder.

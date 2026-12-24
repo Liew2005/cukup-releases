@@ -114,6 +114,7 @@ class DetectCtx(
     val forced: Boolean = false, // "Ask right after I pay"
     val evening: Boolean = true, // the 9 pm check
     val done: Set<String> = emptySet(), // detections saved or deleted in the app
+    val shots: Boolean = false, // "Notice payment screenshots"
 ) {
     fun categoryFor(shop: String?): String {
         val id = shop?.let { rules[PaymentDetect.shopKey(it)] }
@@ -129,6 +130,7 @@ class DetectCtx(
             var forced = false
             var evening = true
             val done = HashSet<String>()
+            var shots = false
             try {
                 val f = File(c.filesDir, "detect_ctx.json")
                 if (f.exists()) {
@@ -139,12 +141,13 @@ class DetectCtx(
                     location = j.optBoolean("location", false)
                     forced = j.optBoolean("forced", false)
                     evening = j.optBoolean("evening", true)
+                    shots = j.optBoolean("shots", false)
                     j.optJSONArray("done")?.let { a -> for (n in 0 until a.length()) done.add(a.optString(n)) }
                 }
             } catch (e: Exception) {
                 // missing or half-written: guess without it
             }
-            return DetectCtx(cats, rules, cards, location, forced, evening, done)
+            return DetectCtx(cats, rules, cards, location, forced, evening, done, shots)
         }
     }
 }
@@ -167,6 +170,7 @@ class PaymentListener : NotificationListenerService() {
             // without it, a payment made while locked waits for the banner or Later
         }
         Health.connected(this, true)
+        ScreenshotWatch.start(this)
         PaymentForce.scheduleEvening(this)
         PaymentForce.restore(this) // a restart clears alarms: Later still comes back
     }
@@ -177,6 +181,7 @@ class PaymentListener : NotificationListenerService() {
             listening = false
         }
         Health.connected(this, false)
+        ScreenshotWatch.stop(this)
         try {
             if (android.os.Build.VERSION.SDK_INT >= 24) requestRebind(android.content.ComponentName(this, PaymentListener::class.java))
         } catch (e: Exception) {

@@ -6,7 +6,9 @@ import '../core/format.dart';
 import '../core/month_review.dart';
 import '../core/time.dart';
 import '../data/carry.dart' show capWeekPrefix;
+import '../core/fund.dart';
 import '../data/db.dart';
+import '../data/sweeps.dart' show readFund;
 import '../data/ledger.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
@@ -23,6 +25,7 @@ class MonthReviewPage extends ConsumerStatefulWidget {
 class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
   late String _month = widget.month ?? todayKL().substring(0, 7);
   Map<String, int> _sweeps = const {};
+  List<FundLine> _fund = const [];
   Map<String, int> _caps = const {}; // the cap each week had
 
   @override
@@ -30,6 +33,9 @@ class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
     super.initState();
     ref.read(dbProvider).kvPrefix('sweep.').then((m) {
       if (mounted) setState(() => _sweeps = {for (final e in m.entries) e.key.substring(6): int.tryParse(e.value) ?? 0});
+    });
+    readFund(ref.read(dbProvider)).then((l) {
+      if (mounted) setState(() => _fund = l);
     });
     ref.read(dbProvider).kvPrefix(capWeekPrefix).then((m) {
       if (mounted) setState(() => _caps = {for (final e in m.entries) if (int.tryParse(e.value) != null) e.key.substring(capWeekPrefix.length): int.parse(e.value)});
@@ -62,6 +68,7 @@ class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
     final cap = ref.watch(capCentsProvider).asData?.value ?? 0;
     final owed = ref.watch(ledgerProvider).totalOwed;
     final r = reviewMonth(txns, _month, capCents: cap, today: today, sweeps: _sweeps, caps: _caps);
+    final aside = r.sweptCents + fundMovedIn(_fund, _month);
     final running = _month == thisMonth;
     final change = r.changeCents;
     const h = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Brand.muted, letterSpacing: 0.4);
@@ -124,7 +131,7 @@ class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
                 const SizedBox(height: 6),
                 if (r.biggest != null) _line('Biggest purchase', '${rm(r.biggest!.amountCents)} · ${r.biggest!.merchant}'),
                 if (r.weeksCounted > 0) _line('Weeks at or under your cap', '${r.weeksUnderCap} of ${r.weeksCounted}', color: r.weeksUnderCap == r.weeksCounted ? Brand.forest : null),
-                if (r.sweptCents > 0) _line('Set aside for your goal', rm(r.sweptCents), color: Brand.forest),
+                if (aside > 0) _line('Set aside for your goal', rm(aside), color: Brand.forest),
                 _line('Entries logged', '${r.entries}'),
                 if (owed > 0) _line('Friends owe you now', rm(owed)),
               ]),

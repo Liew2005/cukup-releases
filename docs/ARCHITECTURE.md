@@ -105,6 +105,8 @@ flowchart LR
 3. `reconcile()` in `worker/src/receipt.ts` enforces the arithmetic: quantity x unit price must match the line total, and tax and service are copied only when printed.
 4. If the server is unreachable or fails, the on-device parser takes over with a deliberately cautious confidence score, so uncertain fields are highlighted for the user to check.
 
+Payment screenshots are noticed by `ScreenshotWatch.kt`, which lives inside the notification listener, so nothing extra runs in the background. It looks at the newest image in the Screenshots folder, reads it with ML Kit on the phone, and lets `ScreenshotRules.kt` (plain Kotlin, unit tested) decide whether it is worth a banner. Cukup does not use an accessibility service to take screenshots itself: Malaysian bank apps restrict themselves when an app from outside the Play Store has one.
+
 Receipt photos sync through the same pending queue as entries, under the key `img:<id>`. A photo waits until its entry is on the server (the upload is retried if the server answers 404), and another phone downloads it lazily the first time the entry's details are opened. On the server photos have a database of their own, so they can never fill up the one with the entries. An hourly job moves photos from the older layout and clears those of entries deleted over 30 days ago.
 
 Malaysia has two common charges, a 6% SST and a 10% service charge, and shops differ in which they apply. The pipeline reads what is printed and never calculates tax itself. The review screen warns if items plus charges do not match the receipt total.

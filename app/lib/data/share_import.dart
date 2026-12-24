@@ -9,8 +9,8 @@ import 'providers.dart';
 
 const _channel = MethodChannel('cukup/share');
 
-/// Listens for a Touch 'n Go or bank screenshot shared to Cukup from the Android share sheet,
-/// reads it on the phone, and opens Review with the amount, payee, reference and date filled in.
+/// Listens for a screenshot of a payment or an order, shared to Cukup or picked up by the screenshot banner,
+/// and opens the page that reads it (features/reading_page.dart).
 final shareImportProvider = Provider<void>((ref) {
   var busy = false;
 
@@ -20,13 +20,7 @@ final shareImportProvider = Provider<void>((ref) {
     try {
       final path = await _channel.invokeMethod<String>('take');
       if (path == null) return;
-      final router = ref.read(routerProvider);
-      try {
-        final parsed = await ref.read(scanServiceProvider).scan(path, payment: true);
-        router.push('/review', extra: parsed);
-      } catch (_) {
-        router.push('/add'); // could not read it: enter it by hand
-      }
+      ref.read(routerProvider).push('/reading', extra: path);
     } on MissingPluginException {
       // not running on Android
     } finally {

@@ -235,6 +235,7 @@ class PaymentRecheck : BroadcastReceiver() {
         when (i.action) {
             PaymentForce.ACTION_RECHECK -> i.getStringExtra("id")?.let { PaymentForce.laterDue(c, it) }
             PaymentForce.ACTION_EVENING -> PaymentForce.evening(c)
+            ScreenshotWatch.ACTION_NOT_THIS -> ScreenshotWatch.dismiss(c, i.getStringExtra(ScreenshotWatch.EXTRA_SHOT))
         }
     }
 }

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
 import '../core/guards.dart';
 import '../data/sweeps.dart';
 import '../theme/theme.dart';
+import 'fund_page.dart' show FundButtons;
 
 /// Home: "you came in RM x under last week, move it to your goal?" Shows nothing for an over-cap week.
 class SweepOfferCard extends ConsumerWidget {
@@ -70,15 +72,26 @@ class GoalCard extends ConsumerWidget {
       child: s.hasGoal
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(s.goalName!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Expanded(child: Text(s.goalName!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
                 TextButton(onPressed: () => _edit(context, ref, s), child: const Text('Edit', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w600))),
               ]),
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: LinearProgressIndicator(value: goalProgress(savedCents: s.savedCents, targetCents: s.goalTargetCents), minHeight: 8, backgroundColor: Brand.line, color: Brand.forest),
               ),
-              const SizedBox(height: 8),
-              Text('${rm(s.savedCents)} of ${rm(s.goalTargetCents)} saved from weeks under the cap', style: const TextStyle(fontSize: 13, color: Brand.muted)),
+              InkWell(
+                onTap: () => context.push('/fund'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    Expanded(child: Text('${rm(s.savedCents)} of ${rm(s.goalTargetCents)} saved', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                    const Text('History', style: TextStyle(fontSize: 13, color: Brand.muted)),
+                    const Icon(Icons.chevron_right, size: 20, color: Brand.muted),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 4),
+              FundButtons(savedCents: s.savedCents),
             ])
           : Row(children: [
               const Expanded(child: Text('Set a savings goal and Cukup will offer to move what you did not spend each week.', style: TextStyle(fontSize: 14, color: Brand.muted))),

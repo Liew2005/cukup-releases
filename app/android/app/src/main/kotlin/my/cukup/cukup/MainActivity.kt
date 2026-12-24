@@ -13,6 +13,21 @@ class MainActivity : FlutterFragmentActivity() {
     private var pending: String? = null
     private var pendingConfirm: String? = null // a detected payment whose banner was tapped
 
+    companion object {
+        @Volatile
+        var visible = false // Cukup is on the screen: a screenshot taken now is of Cukup itself
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cukup/share")
@@ -31,6 +46,11 @@ class MainActivity : FlutterFragmentActivity() {
             } else if (call.method == "takeConfirm") {
                 result.success(pendingConfirm)
                 pendingConfirm = null
+            } else if (call.method == "photoAccess") {
+                result.success(ScreenshotWatch.access(this))
+            } else if (call.method == "askPhotos") {
+                requestPermissions(ScreenshotWatch.wanted(), 4107)
+                result.success(true)
             } else if (call.method == "canOverlay") {
                 result.success(PaymentForce.canOverlay(this))
             } else if (call.method == "overlaySettings") {
@@ -118,8 +138,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     @Suppress("DEPRECATION")
     private fun copyShared(i: Intent?): String? {
-        if (i == null || i.action != Intent.ACTION_SEND) return null
-        val uri = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return null
+        // the banner for a screenshot: only ever an image from the phone's own gallery
+        val shot = i?.getStringExtra(ScreenshotWatch.EXTRA_SHOT)?.takeIf { it.startsWith("content://media/") }
+        if (shot != null) {
+            i.removeExtra(ScreenshotWatch.EXTRA_SHOT)
+            ScreenshotWatch.dismiss(this, shot)
+        } else if (i == null || i.action != Intent.ACTION_SEND) {
+            return null
+        }
+        val uri = shot?.let { Uri.parse(it) } ?: i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return null
         return try {
             val out = File(cacheDir, "shared-${System.currentTimeMillis()}.img")
             contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return null

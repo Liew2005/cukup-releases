@@ -23,7 +23,14 @@
 
 **Where you paid.** Settings > "Save where I paid" (off until you turn it on). Each new spending entry from Quick add, Add entry or Check and save notes where the phone was, found while you fill in the form; Save does not wait for it, and a place that arrives later is added to the entry. A payment detected while Cukup is closed gets the place where the notification arrived, which needs location set to "Allow all the time"; Settings explains the step and shows whether it is done. The position is turned into a place name such as "Jalan Reko, Kajang" (offline, the name is filled in on a later sync), and entry details show it under "Where you were" with an Open in Maps button. Editing an entry keeps its original place. Location is read once per entry and never tracked.
 
-**Screenshot import.** Share a Touch 'n Go or bank payment screenshot to Cukup from the Android share sheet. Amount, payee, reference and date are filled in on the Review screen. This works without the server.
+**Payment screenshots.** For purchases that send no notification, such as an online order paid with SPayLater.
+
+- **From the banner.** With Settings > Detect payments > "Notice payment screenshots" on, taking a screenshot of an order or payment page brings up "Log this? RM 45.90" with Check and save, and Not this. Only pages with an amount and payment wording (English, Malay or Chinese) get one; product pages, chats and Cukup's own screens do not. There is no banner when the same amount was noticed from a notification in the last 10 minutes. Off until you turn it on. It needs notification access and access to all photos.
+- **From the share sheet.** Share any payment or order screenshot to Cukup. This works without either permission.
+- **What is filled in:** shop, final amount, date, items, order number and category, read by the server, or on the phone when there is no connection.
+- **How you paid** is suggested only when the page names one of your accounts, by name or card digits. Otherwise nothing is picked and Save asks.
+- **Other currencies:** a page that shows only yuan leaves the amount empty and tells you what it says. Cukup never converts.
+- The screenshot is kept with the entry like a receipt photo. Your own copy stays in the gallery.
 
 **Quick add.** Type where, add a description if you like, pick a category and how you paid, key in the amount and save. The amount, keypad and Save stay pinned at the bottom of the screen. Typing a shop you have used before brings back its category and payment method. Splitting with friends is behind a "Split with friends" switch, off by default.
 
@@ -98,7 +105,7 @@ Changing accounts needs a connection. Insights lists spending by account.
 
 **What the server refuses.** A change the server does not accept stays on the phone and is listed under "needs attention" (Home and Settings) with the reason, until it is fixed, deleted or accepted. It never blocks the changes behind it.
 
-**Check my data.** Settings > Data > Check my data compares every entry and receipt photo on the phone with the server, and Fix sends or fetches what is missing. It also lists a noticed payment and one you logged yourself that may be the same purchase (open one to delete it, or mark them as different), scans that have no photo, and whether payment detection, reminders and the update check work. Checking on its own changes nothing.
+**Check my data.** Settings > Data > Check my data compares every entry and receipt photo on the phone with the server, and Fix sends or fetches what is missing. It also lists a noticed payment and one you logged yourself that may be the same purchase (open one to delete it, or mark them as different), and whether payment detection, reminders and the update check work. Checking on its own changes nothing.
 
 **Signing in.** Regular use renews the sign-in. If it does run out, everything on the phone keeps working and Home offers "Sign in to sync".
 

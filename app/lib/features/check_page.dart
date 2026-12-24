@@ -140,7 +140,6 @@ class _CheckPageState extends ConsumerState<CheckPage> {
   Widget build(BuildContext context) {
     final c = _found;
     final photosMissing = c?.photosNotOnServer?.length ?? 0;
-    final scans = c?.scansWithoutPhoto ?? const <Txn>[];
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Back', onPressed: () => context.pop()),
@@ -167,12 +166,6 @@ class _CheckPageState extends ConsumerState<CheckPage> {
             if (c.doubles.isEmpty) _line('None found', 'No noticed payment looks like one you logged yourself', true),
             if (c.doubles.isNotEmpty) const Text('Same amount, logged within two hours. If it was one payment, open one and delete it.', style: TextStyle(fontSize: 13, color: Brand.muted)),
             for (final p in c.doubles) _pair(p),
-            if (scans.isNotEmpty) ...[
-              _heading('Scans without a photo'),
-              const Text('Photos were not kept before version 2.0. You can add one from the entry if you still have the receipt. It is optional.', style: TextStyle(fontSize: 13, color: Brand.muted)),
-              for (final t in scans)
-                ListTile(contentPadding: EdgeInsets.zero, title: Text(t.merchant), subtitle: Text('${rm(t.amountCents)}, ${shortDate(t.spentAt)}', style: const TextStyle(fontSize: 13, color: Brand.muted)), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/txn/${t.id}')),
-            ],
           ],
           if (_status.isNotEmpty) ...[
             _heading('App'),

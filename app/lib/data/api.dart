@@ -218,7 +218,9 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> parseReceipt(String text) async => Map<String, dynamic>.from((await _send('POST', '/parse-receipt', body: {'text': text})) as Map);
+  /// [order]: the text is from a screenshot of an order or payment page, not from a paper receipt.
+  Future<Map<String, dynamic>> parseReceipt(String text, {bool order = false}) async =>
+      Map<String, dynamic>.from((await _send('POST', '/parse-receipt', body: {'text': text, if (order) 'kind': 'order'})) as Map);
 
   Future<void> putTransaction(String id, Map<String, dynamic> body) => _send('PUT', '/transactions/$id', body: body);
 

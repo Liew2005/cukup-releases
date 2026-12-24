@@ -14,12 +14,11 @@ class DoublePair {
 }
 
 class DataCheck {
-  const DataCheck({required this.entries, required this.notOnServer, required this.notHere, required this.photosNotOnServer, required this.scansWithoutPhoto, required this.doubles});
+  const DataCheck({required this.entries, required this.notOnServer, required this.notHere, required this.photosNotOnServer, required this.doubles});
   final int entries; // live ones on this phone
   final List<Txn> notOnServer; // missing there, or an older copy, and not already waiting to be sent
   final int notHere; // on the server, but missing or older on this phone
   final List<String>? photosNotOnServer; // null when the server could not say
-  final List<Txn>? scansWithoutPhoto;
   final List<DoublePair> doubles;
 
   bool get needsFix => notOnServer.isNotEmpty || notHere > 0 || (photosNotOnServer?.isNotEmpty ?? false);
@@ -47,7 +46,6 @@ DataCheck compareData({required List<Txn> local, required List<Map<String, dynam
     notOnServer: notOnServer,
     notHere: notHere,
     photosNotOnServer: photosThere == null ? null : [for (final t in live) if (photosHere.contains(t.id) && !photosThere.contains(t.id) && !waiting.contains('${AppDatabase.photoOpPrefix}${t.id}')) t.id],
-    scansWithoutPhoto: photosThere == null ? null : [for (final t in live) if (t.source == 'scan' && !photosHere.contains(t.id) && !photosThere.contains(t.id)) t],
     doubles: findDoubles(live, settled),
   );
 }

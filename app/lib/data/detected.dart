@@ -22,6 +22,7 @@ const _doneKey = 'detected.done';
 const _cardsKey = 'detected.cards';
 const _toldKey = 'detected.told'; // payments a notification has already asked about (see DetectedController.untold)
 const forcedKey = 'detected.forced'; // '1': open the Confirm screen by itself right after a payment
+const shotsKey = 'detected.shots'; // '1': a screenshot of an order or payment page gets a banner that offers to log it
 const eveningKey = 'detected.evening'; // '0': no 9 pm check (on unless turned off)
 
 /// True only inside the background run started by a banner Save (data/background.dart): no screen, so no lifecycle to watch.
@@ -81,6 +82,21 @@ Future<bool> canOverlay() async {
 Future<void> openOverlaySettings() async {
   try {
     await _channel.invokeMethod('overlaySettings');
+  } catch (_) {}
+}
+
+/// May Cukup see your photos? "all", "some" (only ones you picked: a new screenshot is never among them) or "none".
+Future<String> photoAccess() async {
+  try {
+    return await _channel.invokeMethod<String>('photoAccess') ?? 'none';
+  } catch (_) {
+    return 'none';
+  }
+}
+
+Future<void> askPhotoAccess() async {
+  try {
+    await _channel.invokeMethod('askPhotos');
   } catch (_) {}
 }
 
@@ -429,6 +445,7 @@ class DetectedController extends Notifier<List<Detected>> {
         'location': await locationOn(_db), // the listener reads where you are only when this is on
         'forced': await _db.getKv(forcedKey) == '1',
         'evening': await _db.getKv(eveningKey) != '0',
+        'shots': await _db.getKv(shotsKey) == '1',
         'done': (await _done()).toList().reversed.toList(), // so Later, the 9 pm check and trimming the log skip what the app dealt with
       }), flush: true);
       await f.rename('$dir/detect_ctx.json'); // swapped in whole: a payment arriving now never reads half of it

@@ -23,6 +23,7 @@ const stub = http.createServer((req, res) => {
     if (mode === 'badkey') { res.writeHead(400).end('{}'); return; }
     const payload = mode === 'junk'
       ? 'not json at all'
+      : mode === 'order' ? JSON.stringify({ merchant: 'Shopee: Kedai Contoh', date: '2026-11-03', items: [{ name: 'Cable', price: 45.9 }], total: 45.9, category: 'Shopping', payment_method: 'SPayLater', reference: '2611033ABCDEF', currency: 'MYR' })
       : JSON.stringify({ merchant: 'Kopitiam Lim Kee', date: '2026-11-03', items: [{ name: 'Nasi lemak', price: 8.5 }, { name: 'Teh ais', price: 3.2 }], tax: 0.7, rounding: 0.05, total: 12.45, category: 'Food' });
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ candidates: [{ content: { parts: [{ text: payload }] } }] }));
   });
@@ -67,6 +68,20 @@ test('good parse returns cents, category and sends the key and receipt text', as
   assert.equal(seen[0].key, 'stub');
   assert.ok(seen[0].body.contents[0].parts[0].text.includes('Nasi lemak'));
   assert.ok(seen[0].body.generationConfig.responseSchema);
+});
+
+test('a screenshot of an order page is asked about differently, and a receipt is not', async () => {
+  mode = 'order'; seen = [];
+  const r = await api('POST', '/parse-receipt', { text: 'Order Total RM45.90 Payment Method SPayLater', kind: 'order' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.total_cents, 4590);
+  assert.equal(r.json.payment_hint, 'SPayLater');
+  assert.ok(seen[0].body.generationConfig.responseSchema.properties.payment_method);
+  assert.match(seen[0].body.systemInstruction.parts[0].text, /screenshot/);
+  mode = 'good'; seen = [];
+  const plain = await api('POST', '/parse-receipt', { text: TEXT });
+  assert.equal(plain.json.payment_hint, undefined);
+  assert.equal(seen[0].body.generationConfig.responseSchema.properties.payment_method, undefined);
 });
 
 test('an answer that was cut off is left for the next model', async () => {

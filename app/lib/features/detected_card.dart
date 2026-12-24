@@ -21,6 +21,8 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
   bool _forced = false; // "Ask right after I pay"
   bool _evening = true; // the 9 pm check
   bool _overlay = false; // "Display over other apps" allowed
+  bool _shots = false; // "Notice payment screenshots"
+  String _photos = 'none'; // see photoAccess
   ({bool connected, DateTime? heardAt})? _health; // is the listener alive
   List<LogLine> _log = const [];
 
@@ -49,6 +51,8 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
     final forced = await db.getKv(forcedKey) == '1';
     final evening = await db.getKv(eveningKey) != '0';
     final overlay = await canOverlay();
+    final shots = await db.getKv(shotsKey) == '1';
+    final photos = await photoAccess();
     final health = await listenerHealth();
     if (mounted) {
       setState(() {
@@ -57,6 +61,8 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
         _forced = forced;
         _evening = evening;
         _overlay = overlay;
+        _shots = shots;
+        _photos = photos;
         _health = health;
       });
     }
@@ -95,6 +101,12 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
   Future<void> _setForced(bool v) async {
     await ref.read(detectedProvider.notifier).setSwitch(forcedKey, v);
     if (v && !await canOverlay()) await openOverlaySettings(); // Android asks once: allow "Display over other apps" for Cukup
+    await _load();
+  }
+
+  Future<void> _setShots(bool v) async {
+    await ref.read(detectedProvider.notifier).setSwitch(shotsKey, v);
+    if (v && await photoAccess() != 'all') await askPhotoAccess();
     await _load();
   }
 
@@ -146,7 +158,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
           const SizedBox(height: 14),
           Container(
             decoration: BoxDecoration(color: Brand.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.line)),
-            child: Column(children: [
+            child: Material(type: MaterialType.transparency, child: Column(children: [
               SwitchListTile(
                 title: const Text('Ask right after I pay', style: TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(
@@ -170,6 +182,33 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                 ),
               const Divider(height: 1, color: Brand.line),
               SwitchListTile(
+                title: const Text('Notice payment screenshots', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(
+                  !_shots
+                      ? 'For online orders that send no notification, like SPayLater. Take a screenshot of the order page and a banner offers to log it.'
+                      : !_on
+                          ? 'Needs notification access: turn on payment detection above.'
+                          : _photos == 'all'
+                              ? 'On. Only new screenshots are looked at, on this phone. The text goes to your server when you tap Check and save.'
+                              : 'Needs access to all photos. "Selected photos" is not enough, because a new screenshot is never among them.',
+                  style: TextStyle(fontSize: 12, color: _shots && (!_on || _photos != 'all') ? Brand.danger : Brand.muted),
+                ),
+                value: _shots,
+                activeThumbColor: Brand.paper,
+                activeTrackColor: Brand.forest,
+                onChanged: _setShots,
+              ),
+              if (_shots && _photos != 'all') ...[
+                ListTile(leading: const Icon(Icons.photo_library_outlined, color: Brand.forest), title: const Text('Allow all photos', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)), onTap: () => askPhotoAccess()),
+                const ListTile(
+                  leading: Icon(Icons.open_in_new, color: Brand.forest),
+                  title: Text('Nothing happened? Open App info', style: TextStyle(color: Brand.forest, fontWeight: FontWeight.w700)),
+                  subtitle: Text('Permissions, Photos and videos, Always allow all', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                  onTap: openAppInfo,
+                ),
+              ],
+              const Divider(height: 1, color: Brand.line),
+              SwitchListTile(
                 title: const Text('Evening check at 9 pm', style: TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: const Text('One reminder if any of today’s payments are not saved yet.', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 value: _evening,
@@ -177,7 +216,7 @@ class _DetectedPageState extends ConsumerState<DetectedPage> with WidgetsBinding
                 activeTrackColor: Brand.forest,
                 onChanged: _setEvening,
               ),
-            ]),
+            ])),
           ),
           const SizedBox(height: 22),
           const Text('What Cukup has seen', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),

@@ -1,9 +1,29 @@
 // node --test scripts/receipt.test.mjs   (Node 22+ runs the .ts file directly)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toCents, reconcile } from '../src/receipt.ts';
+import { toCents, reconcile, reconcileOrder } from '../src/receipt.ts';
 
 const TODAY = '2026-11-04';
+
+test('order page: discounts are negative items, and the payment method and order number come along', () => {
+  const r = reconcileOrder({ merchant: 'Shopee: Kedai Contoh', date: '2026-11-03', items: [{ name: 'Cable', price: 25.9 }, { name: 'Shipping', price: 4.9 }, { name: 'Voucher', price: -5 }], total: 25.8, payment_method: ' SPayLater ', reference: '2611033ABCDEF', currency: 'MYR' }, TODAY);
+  assert.equal(r.total_cents, 2580);
+  assert.equal(r.confidence, 0.95);
+  assert.equal(r.payment_hint, 'SPayLater');
+  assert.equal(r.reference, '2611033ABCDEF');
+  assert.equal(r.foreign_cents, null);
+});
+
+test('order page in another currency: never saved as ringgit', () => {
+  for (const code of ['CNY', 'rmb']) {
+    const r = reconcileOrder({ merchant: 'Taobao', items: [{ name: 'Shirt', price: 86 }], total: 86, currency: code }, TODAY);
+    assert.equal(r.total_cents, null);
+    assert.equal(r.foreign_cents, 8600);
+    assert.equal(r.currency, 'CNY');
+    assert.equal(r.items.length, 0);
+  }
+  assert.equal(reconcileOrder({ merchant: 'X', items: [], total: 5 }, TODAY).total_cents, 500, 'no currency given means ringgit');
+});
 
 test('toCents handles numbers and messy strings', () => {
   assert.equal(toCents(12.5), 1250);

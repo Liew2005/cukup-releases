@@ -42,35 +42,42 @@ class ScanService {
   }
 
   Future<ParsedReceipt> _parse(String text, bool payment) async {
-
-    if (payment) {
-      // A Touch 'n Go or bank screenshot: pull out amount, payee, reference and date. No server needed.
-      final p = parseImport(text, today: todayKL());
-      if (p != null) {
-        return ParsedReceipt(
-          merchant: p.payee,
-          date: p.date,
-          items: [],
-          totalCents: p.amountCents,
-          confidence: p.payee != null ? 0.85 : 0.6,
-          warnings: p.payee == null ? ['no_merchant'] : const [],
-          via: 'offline',
-        )
-          ..reference = p.reference
-          ..isImport = true;
-      }
-    }
-
     final online = (await Connectivity().checkConnectivity()).any((r) => r != ConnectivityResult.none);
     if (online) {
       try {
-        final json = await _api.parseReceipt(text.length > 7900 ? text.substring(0, 7900) : text).timeout(const Duration(seconds: 14));
-        return ParsedReceipt.fromServer(json);
+        final json = await _api.parseReceipt(text.length > 7900 ? text.substring(0, 7900) : text, order: payment).timeout(const Duration(seconds: 14));
+        final r = ParsedReceipt.fromServer(json);
+        if (!payment) return r;
+        if (r.totalCents != null || r.foreignCents != null) return r..isImport = true;
       } catch (_) {
         // Server slow, down, or rate limited: fall through to the offline parser.
       }
     }
-    return LocalReceiptParser.parse(text, today: todayKL());
+    if (payment) {
+      final shot = readScreenshot(text, today: todayKL());
+      if (shot != null) return shot;
+    }
+    return LocalReceiptParser.parse(text, today: todayKL())..isImport = payment;
+  }
+
+  /// A payment or order screenshot read without the server. Null when there is no amount on it.
+  static ParsedReceipt? readScreenshot(String text, {required String today}) {
+    final p = parseImport(text, today: today);
+    if (p == null) return null;
+    return ParsedReceipt(
+      merchant: p.payee,
+      date: p.date,
+      items: [],
+      totalCents: p.amountCents,
+      confidence: p.payee != null ? 0.85 : 0.6,
+      warnings: p.payee == null ? ['no_merchant'] : const [],
+      via: 'offline',
+    )
+      ..reference = p.reference
+      ..payHint = p.payHint
+      ..foreignCents = p.foreignCents
+      ..currency = p.foreignCents == null ? 'MYR' : 'CNY'
+      ..isImport = true;
   }
 
   /// Receipts print the name on the left and the price on the right, and ML Kit often returns them as

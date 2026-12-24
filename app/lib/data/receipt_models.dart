@@ -39,6 +39,9 @@ class ParsedReceipt {
   String via; // ai | offline
   String? reference; // payment reference from a shared screenshot
   bool isImport = false; // came from a payment screenshot, not a receipt photo
+  String? payHint; // how it was paid, as the screenshot says it
+  int? foreignCents; // the total in [currency], when the page shows no ringgit
+  String currency = 'MYR';
   String? photoPath; // shrunk photo waiting to be kept with the entry (deleted if it is not saved)
 
   factory ParsedReceipt.fromServer(Map<String, dynamic> j) => ParsedReceipt(
@@ -58,11 +61,16 @@ class ParsedReceipt {
         confidence: (j['confidence'] as num?)?.toDouble() ?? 0.5,
         warnings: [for (final w in (j['warnings'] as List<dynamic>? ?? const [])) '$w'],
         via: 'ai',
-      );
+      )
+        ..payHint = j['payment_hint'] as String?
+        ..reference = j['reference'] as String?
+        ..currency = j['currency'] as String? ?? 'MYR'
+        ..foreignCents = j['foreign_cents'] as int?;
 
   /// Plain-English problems worth showing above the form.
   List<String> hints() {
     final out = <String>[];
+    if (foreignCents != null) out.add('The page says ${currency == 'CNY' ? '¥' : '$currency '}${(foreignCents! / 100).toStringAsFixed(2)}. Enter what you paid in RM.');
     for (final w in warnings) {
       if (w.startsWith('total_mismatch_')) {
         final diff = int.tryParse(w.substring('total_mismatch_'.length)) ?? 0;
