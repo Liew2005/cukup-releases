@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -51,7 +52,7 @@ bool updateCheckDue() => _checkedAt == null || DateTime.now().difference(_checke
 /// Checks your server when the app starts and then about once a day. Null means up to date (or no feed set); a check that
 /// could not be made is an error with the reason.
 final updateProvider = FutureProvider<UpdateInfo?>((ref) async {
-  if (updateFeed.isEmpty) return null;
+  if (updateFeed.isEmpty || kIsWeb) return null; // the website is always the version on the server
   final token = ref.read(authStoreProvider).token;
   if (token == null) throw UpdateCheckFailed(updateProblem(401));
   final current = await ref.watch(appVersionProvider.future);

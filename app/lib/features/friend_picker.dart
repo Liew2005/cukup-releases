@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,7 +19,7 @@ Future<Friend?> showFriendDialog(BuildContext context, WidgetRef ref, {Friend? e
       builder: (ctx, setState) => AlertDialog(
         title: Text(existing == null ? 'Add friend' : 'Edit friend'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Align(
+          if (!kIsWeb) Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: () async {

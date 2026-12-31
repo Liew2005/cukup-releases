@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../core/bills.dart' show billEntryId, isBillEntry;
 import '../core/pay_types.dart';
 import '../core/time.dart';
 
@@ -120,7 +121,12 @@ class RecurringItems extends Table {
 class AppDatabase extends _$AppDatabase {
   // A Save on the banner runs apart from the open app, with its own connection: when both write at once, one waits for the
   // other instead of failing.
-  AppDatabase() : super(driftDatabase(name: 'cukup', native: DriftNativeOptions(setup: (db) => db.execute('PRAGMA busy_timeout = 5000'))));
+  AppDatabase()
+      : super(driftDatabase(
+          name: 'cukup',
+          native: DriftNativeOptions(setup: (db) => db.execute('PRAGMA busy_timeout = 5000')),
+          web: DriftWebOptions(sqlite3Wasm: Uri.parse('sqlite3.wasm'), driftWorker: Uri.parse('drift_worker.js')), // in web/, see docs/SETUP.md
+        ));
   AppDatabase.forTesting(super.e);
 
   @override
@@ -156,6 +162,13 @@ class AppDatabase extends _$AppDatabase {
           }
         },
       );
+
+  /// Empties this device's copy (the website does it on sign-out). The server keeps everything.
+  Future<void> wipe() => transaction(() async {
+        for (final t in allTables) {
+          await delete(t).go();
+        }
+      });
 
   // ---- repeating entries ----
   static const recurringOpPrefix = 'rec:';
@@ -276,18 +289,6 @@ class AppDatabase extends _$AppDatabase {
     ).watch().map((rows) => {for (final r in rows) r.read<String>('d'): r.read<int>('c')});
   }
 
-  /// Total paid by SPayLater in the month starting at [monthStart] (YYYY-MM-01).
-  Stream<int> watchSpaylaterMonth(String monthStart) {
-    final d = DateTime.utc(int.parse(monthStart.substring(0, 4)), int.parse(monthStart.substring(5, 7)) + 1, 0);
-    final end = ymd(d);
-    return customSelect(
-      "SELECT COALESCE(SUM(amount_cents), 0) AS c FROM txns "
-      "WHERE deleted_at IS NULL AND direction = 'spend' AND payment_type = 'spaylater' AND spent_at BETWEEN ?1 AND ?2",
-      variables: [Variable<String>(monthStart), Variable<String>(end)],
-      readsFrom: {txns},
-    ).watchSingle().map((r) => r.read<int>('c'));
-  }
-
   // ---- merchant rules (learned from the category the user picks; stored on this phone) ----
   static String ruleKey(String merchant) => 'rule.${merchant.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim()}';
 
@@ -377,6 +378,9 @@ class AppDatabase extends _$AppDatabase {
   Future<String?> getKv(String key) async => (await (select(kv)..where((k) => k.key.equals(key))).getSingleOrNull())?.value;
   /// Every stored value whose key starts with [prefix].
   Future<Map<String, String>> kvPrefix(String prefix) async => {for (final r in await (select(kv)..where((k) => k.key.like('$prefix%'))).get()) r.key: r.value};
+  Stream<Map<String, String>> watchKvPrefixes(List<String> prefixes) => (select(kv)..where((k) => Expression.or([for (final p in prefixes) k.key.like('$p%')])))
+      .watch()
+      .map((rows) => {for (final r in rows) r.key: r.value});
   Future<void> dropKv(String key) => (delete(kv)..where((k) => k.key.equals(key))).go();
   Future<void> setKv(String key, String value) => into(kv).insertOnConflictUpdate(KvCompanion.insert(key: key, value: value));
 
@@ -403,11 +407,20 @@ class AppDatabase extends _$AppDatabase {
         final now = nowIso();
         await (update(txns)..where((t) => t.id.equals(id))).write(TxnsCompanion(deletedAt: Value(now), updatedAt: Value(now)));
         await _queue(id, 'delete');
+        await _tickBill(id, null);
       });
+
+  /// Deleting the entry of a paid bill makes the bill unpaid, and bringing it back makes it paid.
+  Future<void> _tickBill(String entryId, String? paidAt) async {
+    if (!isBillEntry(entryId)) return;
+    final b = await getBill(entryId.substring(billEntryId('').length));
+    if (b != null) await saveBill(b.copyWith(paidAt: Value(paidAt)).toCompanion(false));
+  }
 
   Future<void> restore(String id) => transaction(() async {
         await (update(txns)..where((t) => t.id.equals(id))).write(TxnsCompanion(deletedAt: const Value(null), updatedAt: Value(nowIso())));
         await _queue(id, 'put');
+        await _tickBill(id, (await getTxn(id))?.spentAt);
       });
 
   Future<void> _queue(String id, String op) async {

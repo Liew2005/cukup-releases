@@ -12,6 +12,8 @@ const _docKey = 'ledger.doc';
 const _stampKey = 'ledger.updated';
 const _dirtyKey = 'ledger.dirty';
 const _payLinkKey = 'ledger.paylink';
+const _baseKey = 'ledger.base'; // the copy this device and the server last agreed on, and its time
+const _baseAtKey = 'ledger.base_at';
 
 Future<Ledger> loadLedger(AppDatabase db) async => Ledger.decode(await db.getKv(_docKey), updatedAt: await db.getKv(_stampKey) ?? '');
 
@@ -29,36 +31,64 @@ Future<bool> _ifUnchanged(AppDatabase db, String stamp, Future<void> Function() 
       return true;
     });
 
+String _after(String iso) => DateTime.fromMillisecondsSinceEpoch(DateTime.parse(iso).millisecondsSinceEpoch + 1, isUtc: true).toIso8601String();
+
 /// When the ledger on this phone was last changed; null when there is none.
 Future<String?> ledgerStamp(AppDatabase db) async {
   final s = await db.getKv(_stampKey);
   return s == null || s.isEmpty ? null : s;
 }
 
-/// Two-way sync of the friends ledger. The phone is the only writer, so the newest copy wins:
-/// push when this phone changed it, pull when the server has a newer one. Returns true if the local copy changed.
+Future<void> _agree(AppDatabase db, String doc, String at) async {
+  await db.setKv(_baseKey, doc);
+  await db.setKv(_baseAtKey, at);
+}
+
+/// Two-way sync of the friends ledger, which the phone and the website can both change. A copy that changed only on the
+/// server is taken as it is; when both changed, the changes made here are put on top of the server's (mergeLedgers).
+/// Returns true if the local copy changed.
 /// [remote]: the server's copy when it came with the rest of the sync. "same" means it is the copy already here.
 Future<bool> syncLedger(AppDatabase db, ApiClient api, {Map<String, dynamic>? remote}) async {
   final local = await loadLedger(db);
   final dirty = await db.getKv(_dirtyKey) == '1';
-  if (remote?['same'] == true && !dirty) return false;
-  remote ??= await api.ledger();
-  final remoteDoc = remote['doc'] as String?;
-  final remoteAt = remote['updated_at'] as String?;
-
-  if (dirty || (remoteDoc == null && local.updatedAt.isNotEmpty)) {
-    if (local.updatedAt.isEmpty) return false;
-    final res = await api.putLedger(local.encode(), local.updatedAt);
-    if (res['stored'] == true) {
-      await _ifUnchanged(db, local.updatedAt, () => db.setKv(_dirtyKey, '0')); // changed meanwhile: still to be sent
-      return false;
-    }
-    final newerDoc = res['doc'] as String?;
-    if (newerDoc == null) return false;
-    return _ifUnchanged(db, local.updatedAt, () => _saveLocal(db, Ledger.decode(newerDoc, updatedAt: res['updated_at'] as String? ?? ''), dirty: false));
+  if (remote?['same'] == true && !dirty) {
+    if (await db.getKv(_baseAtKey) != local.updatedAt) await _agree(db, local.encode(), local.updatedAt); // first sync since 2.7.0
+    return false;
   }
-  if (remoteDoc != null && remoteAt != null && remoteAt.compareTo(local.updatedAt) > 0) {
-    return _ifUnchanged(db, local.updatedAt, () => _saveLocal(db, Ledger.decode(remoteDoc, updatedAt: remoteAt), dirty: false));
+  if (remote == null || remote['same'] == true) remote = await api.ledger();
+  var doc = remote['doc'] as String?;
+  var at = remote['updated_at'] as String?;
+
+  if (!dirty && doc != null) {
+    final theirs = doc, theirsAt = at;
+    if (theirsAt == null || theirsAt.compareTo(local.updatedAt) <= 0) return false;
+    return _ifUnchanged(db, local.updatedAt, () async {
+      await _saveLocal(db, Ledger.decode(theirs, updatedAt: theirsAt), dirty: false);
+      await _agree(db, theirs, theirsAt);
+    });
+  }
+  if (local.updatedAt.isEmpty) return false;
+
+  final base = Ledger.decode(await db.getKv(_baseKey));
+  final baseAt = await db.getKv(_baseAtKey);
+  for (var tries = 0; tries < 3; tries++) {
+    final merged = doc == null || at == baseAt ? local : mergeLedgers(base, local, Ledger.decode(doc));
+    var stamp = local.updatedAt;
+    if (at != null && stamp.compareTo(at) <= 0) stamp = _after(at);
+    if (!identical(merged, local) && stamp == local.updatedAt) stamp = _after(stamp); // not the copy that is here, so not its time either
+    final text = merged.encode();
+    final res = await api.putLedger(text, stamp, onTopOf: at);
+    if (res['stored'] == true) {
+      final changed = stamp != local.updatedAt;
+      final done = await _ifUnchanged(db, local.updatedAt, () async {
+        await _saveLocal(db, Ledger.decode(text, updatedAt: stamp), dirty: false);
+        await _agree(db, text, stamp);
+      }); // changed meanwhile: still to be sent, on top of what is there now
+      return done && changed;
+    }
+    doc = res['doc'] as String?; // the other device got in between: again, on top of its copy
+    at = res['updated_at'] as String?;
+    if (doc == null) return false;
   }
   return false;
 }
@@ -104,8 +134,6 @@ class LedgerController extends Notifier<Ledger> {
     await _saveLocal(ref.read(dbProvider), l, dirty: true);
     ref.read(syncProvider.notifier).run();
   }
-
-  static String _after(String iso) => DateTime.fromMillisecondsSinceEpoch(DateTime.parse(iso).millisecondsSinceEpoch + 1, isUtc: true).toIso8601String();
 
   Ledger _copy() => Ledger(friends: [...state.friends], debts: [...state.debts], payments: [...state.payments], splits: {...state.splits});
 

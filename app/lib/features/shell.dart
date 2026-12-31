@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -39,12 +40,12 @@ class AppShell extends StatelessWidget {
             tab(0, Icons.home_outlined, 'Home'),
             tab(1, Icons.list_rounded, 'Activity'),
             Semantics(
-              label: 'Scan a receipt',
+              label: kIsWeb ? 'Quick add' : 'Scan a receipt',
               button: true,
               child: InkWell(
-                onTap: () => shell.goBranch(2),
+                onTap: () => kIsWeb ? context.push('/quick') : shell.goBranch(2), // receipts are read on the phone
                 customBorder: const CircleBorder(),
-                child: Container(width: 58, height: 58, decoration: const BoxDecoration(color: Brand.forest, shape: BoxShape.circle), child: const Icon(Icons.document_scanner_outlined, color: Brand.paper, size: 26)),
+                child: Container(width: 58, height: 58, decoration: const BoxDecoration(color: Brand.forest, shape: BoxShape.circle), child: const Icon(kIsWeb ? Icons.add : Icons.document_scanner_outlined, color: Brand.paper, size: 26)),
               ),
             ),
             tab(3, Icons.bar_chart_rounded, 'Insights'),

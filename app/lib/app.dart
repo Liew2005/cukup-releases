@@ -1,3 +1,6 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -102,6 +105,29 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
+/// Rows of chips and cards can be dragged with a mouse, as with a finger.
+class _MouseScroll extends MaterialScrollBehavior {
+  const _MouseScroll();
+  @override
+  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+}
+
+/// On a wide window the app is one column in the middle. A phone is never that wide.
+class _Column extends StatelessWidget {
+  const _Column({required this.child});
+  final Widget child;
+  static const _width = 560.0;
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    if (!kIsWeb || mq.size.width <= _width) return child;
+    return ColoredBox(
+      color: Brand.line,
+      child: Center(child: SizedBox(width: _width, child: ClipRect(child: MediaQuery(data: mq.copyWith(size: Size(_width, mq.size.height)), child: child)))),
+    );
+  }
+}
+
 class CukupApp extends ConsumerWidget {
   const CukupApp({super.key});
   @override
@@ -115,7 +141,7 @@ class CukupApp extends ConsumerWidget {
       ref.watch(widgetSyncProvider); // the home-screen widget
       ref.watch(wakeProvider); // coming back to the app, and midnight
     }
-    return MaterialApp.router(title: 'Cukup', debugShowCheckedModeBanner: false, theme: buildTheme(), routerConfig: ref.watch(routerProvider), builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()));
+    return MaterialApp.router(title: 'Cukup', debugShowCheckedModeBanner: false, theme: buildTheme(), routerConfig: ref.watch(routerProvider), scrollBehavior: kIsWeb ? const _MouseScroll() : null, builder: (context, child) => _Column(child: LockGate(child: child ?? const SizedBox.shrink())));
   }
 }
 

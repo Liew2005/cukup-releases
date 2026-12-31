@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cukup/core/accounts.dart';
+import 'package:cukup/core/bills.dart' show StatementDates;
 import 'package:cukup/core/pay_notif.dart';
 import 'package:cukup/core/time.dart';
 import 'package:cukup/data/api.dart';
@@ -383,6 +384,27 @@ void main() {
       expect(find.byType(AccountEditPage), findsNothing);
       expect(find.text('Paid with Shell card'), findsOneWidget);
       expect(find.text('RM 144.30'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a statement day and due day are kept with the account, both or neither', (tester) async {
+      await open(tester, '/accounts/6');
+      await tester.tap(find.text('Edit account'));
+      await settle(tester);
+      Future<void> save() async {
+        await tester.ensureVisible(find.text('Save'));
+        await tester.tap(find.text('Save'));
+        await settle(tester);
+      }
+
+      await tester.enterText(find.widgetWithText(TextField, 'Statement day'), '20');
+      await save();
+      expect(find.text('Enter both days, from 1 to 31.'), findsOneWidget);
+      expect(api.calls, isEmpty);
+      await tester.enterText(find.widgetWithText(TextField, 'Due day'), '8');
+      await save();
+      final kept = StatementDates.decode(await tester.runAsync<String?>(() => db.getKv('stmt.6')))!;
+      expect((kept.day, kept.due, kept.from), (20, 8, kept.closeMonthOf(todayKL())));
       await close(tester);
     });
 

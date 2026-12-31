@@ -63,7 +63,7 @@ The app calls these accounts. The route kept its older name so earlier versions 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/ledger` | The ledger document and its `updated_at`. `404` if none yet. |
-| PUT | `/ledger` | Store the ledger. Validated, limited to 900 KB, last write wins. If the server copy is newer it returns `{ "stored": false, "doc": ..., "updated_at": ... }` so the client can adopt it. |
+| PUT | `/ledger` | Store the ledger. Validated, limited to 900 KB, last write wins. `on_top_of` (optional) is the `updated_at` of the copy it was made from. If the server copy is newer, or is not that one, it returns `{ "stored": false, "doc": ..., "updated_at": ... }` so the client can merge and try again. |
 
 ## App state
 

@@ -166,10 +166,25 @@ test('one sync answer says the same as the single routes', async () => {
   await api('DELETE', '/transactions/' + id);
 });
 
+test('friends ledger from two devices: a copy made from an older one is turned away, not stored over the newer', async () => {
+  const doc = (n) => JSON.stringify({ v: 1, friends: [{ id: n, name: n }], debts: [], payments: [], splits: {} });
+  const at = (await api('GET', '/ledger')).json?.updated_at ?? null;
+  const start = Math.max(Date.now(), at ? Date.parse(at) : 0); // later than what an earlier run left behind
+  const t = (n) => new Date(start + n * 1000).toISOString();
+  const put = (n, updated_at, on_top_of) => api('PUT', '/ledger', { doc: doc(n), updated_at, ...(on_top_of === undefined ? {} : { on_top_of }) });
+  assert.equal((await put('one', t(1), at)).json.stored, true);
+  const late = await put('two', t(2), at);
+  assert.equal(late.json.stored, false);
+  assert.equal(late.json.updated_at, t(1));
+  assert.equal(JSON.parse(late.json.doc).friends[0].id, 'one');
+  assert.equal((await put('two', t(2), late.json.updated_at)).json.stored, true);
+  assert.equal((await put('three', t(3))).json.stored, true, 'app versions before 2.7.0 do not say');
+});
+
 test('bills', async () => {
+  await api('PUT', '/bills/test-bill-1', { name: 'Internet', kind: 'utilities', due_date: today, amount_cents: 12900, paid_at: null });
   const bills = (await api('GET', '/bills')).json.bills;
-  assert.equal(bills.length >= 5, true);
-  assert.equal(bills.filter((b) => b.kind === 'spaylater').reduce((s, b) => s + b.amount_cents, 0), 88778);
+  assert.equal(bills.find((b) => b.id === 'test-bill-1').amount_cents, 12900);
   const b0 = bills[0];
   const paid = await api('PUT', '/bills/' + b0.id, { name: b0.name, kind: b0.kind, due_date: b0.due_date, amount_cents: b0.amount_cents, paid_at: today });
   assert.equal(paid.status, 200);

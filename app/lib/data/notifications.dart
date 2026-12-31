@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/nudges.dart';
 import '../core/pay_notif.dart';
 import '../core/time.dart';
+import 'bill_pay.dart';
 import 'carry.dart';
 import 'db.dart';
 
@@ -134,10 +135,10 @@ class NotificationService {
     final now = tz.TZDateTime.now(tz.local);
     final today = todayKL();
     var next = _billBaseId;
-    for (final b in await _db.getBills()) {
-      if (b.paidAt != null) continue;
+    for (final b in (await loadBillBook(_db)).due) {
       final days = daysBetween(today, b.dueDate);
-      final amount = rm(b.amountCents);
+      if (days > 35) continue; // Android holds a limited number of alarms, and opening Cukup sets them again
+      final amount = b.cents == null ? 'is due soon' : rm(b.cents!); // a statement still building up has no final amount
       String when(int offset) => offset == 0 ? 'is due today' : offset == 1 ? 'is due tomorrow' : 'is due in $offset days (${shortDate(b.dueDate)})';
       String key(int offset) => 'meta.n.${b.id}.${b.dueDate}.$offset';
 

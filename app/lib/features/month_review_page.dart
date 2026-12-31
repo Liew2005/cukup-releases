@@ -62,7 +62,7 @@ class _MonthReviewPageState extends ConsumerState<MonthReviewPage> {
   Widget build(BuildContext context) {
     final today = todayKL();
     final thisMonth = today.substring(0, 7);
-    final txns = ref.watch(txnsProvider).asData?.value ?? const <Txn>[];
+    final txns = ref.watch(spendingProvider);
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
     final names = {for (final c in cats) c.id: c.name};
     final cap = ref.watch(capCentsProvider).asData?.value ?? 0;

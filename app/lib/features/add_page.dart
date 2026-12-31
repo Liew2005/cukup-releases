@@ -231,7 +231,7 @@ class _AddPageState extends ConsumerState<AddPage> with Once {
                 _method = m.name;
               })),
               if (_payment == 'spaylater')
-                const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted))),
+                const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. It goes on the account\'s statement in Bills.', style: TextStyle(fontSize: 13, color: Brand.muted))),
                 if (_payment != 'spaylater') CapSwitch(value: _capOverride ?? capDefault(kindCats[selected]), onChanged: (v) => setState(() => _capOverride = v)),
             ] else
               const Padding(padding: EdgeInsets.only(top: 10), child: Text('Income never changes your weekly cap.', style: TextStyle(fontSize: 13, color: Brand.muted))),

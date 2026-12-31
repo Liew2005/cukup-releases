@@ -35,6 +35,8 @@ function Swap([string]$file, [string]$pattern, [string]$with) {
 # 3. Personal settings become placeholders.
 Swap 'app\lib\core\config.dart' "const apiBase = '[^']*';" "const apiBase = 'https://cukup-worker.YOUR-SUBDOMAIN.workers.dev';"
 Swap 'app\lib\core\config.dart' "const defaultPayLink = '[^']*';" "const defaultPayLink = 'https://example.com/your-payment-link';"
+Swap 'worker\wrangler.toml' 'RELEASES_REPO = "[^"]*"' 'RELEASES_REPO = "your-name/your-private-builds-repo"'
+Swap 'scripts\release.ps1' "\`$Repo = '[^']*'" '$$Repo = ''your-name/your-private-builds-repo'''
 Swap 'worker\wrangler.toml' 'database_id = "[^"]*"' 'database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"'
 Swap 'worker\migrations\0002_seed.sql' '(?s)INSERT INTO bills.*?;\r?\n' ''
 Swap 'worker\migrations\0002_seed.sql' "\('emergency_target_cents','\d+'\)" "('emergency_target_cents','300000')"
@@ -64,5 +66,20 @@ $hits = Get-ChildItem $Dest -Recurse -File -Force | Where-Object { $_.FullName -
 if ($hits) {
   $hits | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber)" }
   throw 'Found something that should not be public. Nothing was pushed. Fix it and run again.'
+}
+# 6. The real private values themselves, read from this repo now: none may appear anywhere, whatever they look like.
+function Values([string]$file, [string]$pattern) { [regex]::Matches([IO.File]::ReadAllText((Join-Path $root $file), $enc), $pattern) | ForEach-Object { $_.Groups[1].Value } }
+$private = @(Values 'app\lib\core\config.dart' "apiBase = 'https?://([^'/]+)") +
+  @(Values 'app\lib\core\config.dart' "apiBase = 'https?://[^'./]+\.([^'./]+)\.") +
+  @(Values 'app\lib\core\config.dart' "defaultPayLink = '([^']+)'") +
+  @(Values 'worker\wrangler.toml' 'database_id = "([^"]+)"') +
+  @(Values 'worker\wrangler.toml' 'RELEASES_REPO = "([^"]+)"') +
+  @(Values 'worker\migrations\0002_seed.sql' "'\d{4}-\d{2}-\d{2}',(\d{4,})\)") | Where-Object { $_ } | Select-Object -Unique
+if ($private.Count -lt 8) { throw 'Could not read the private values to compare with. Nothing was pushed.' }
+$text = Get-ChildItem $Dest -Recurse -File -Force | Where-Object { $_.FullName -notmatch '\\\.git\\' -and $_.Extension -notin '.png', '.ttf', '.jar', '.wasm' -and $_.Name -notin 'drift_worker.js', 'package-lock.json', 'pubspec.lock' }
+$found = foreach ($v in $private) { $text | Select-String -Pattern ('(?<![0-9A-Za-z])' + [regex]::Escape($v) + '(?![0-9A-Za-z])') }
+if ($found) {
+  $found | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber)" }
+  throw 'A private value is still in the copy. Nothing was pushed. Fix it and run again.'
 }
 Write-Host "Public copy is ready in $Dest. Review it, then commit and push from there."

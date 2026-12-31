@@ -81,11 +81,20 @@ Design choices:
 
 ## Sync
 
-The phone writes first and syncs when it can: push local changes, then pull anything newer (`updated_since`). Entries merge by `updated_at`. The friends ledger is a single JSON document stored in its own table; the phone is the only writer, so the newest copy wins. A local dirty flag decides whether to push. The fetch is one request (`/sync`); a server without it is asked route by route.
+The phone writes first and syncs when it can: push local changes, then pull anything newer (`updated_since`). Entries merge by `updated_at`. The friends ledger is a single JSON document stored in its own table. A local dirty flag decides whether to push. The phone and the website can both change it, so each keeps the copy it last agreed on with the server: when the server has another one by now, the changes made here are put on top of it (`mergeLedgers`). A push names the copy it was made from (`on_top_of`), and the server turns it away when that is no longer its own. The fetch is one request (`/sync`); a server without it is asked route by route.
 
 Changes wait in a queue on the phone. A temporary failure (no connection, 5xx, 403, 408, 429) is tried again later. A change the server refuses for good is kept, marked with the reason, listed under "needs attention" and tried once more at each app start; it never blocks the changes behind it. Once per install, and whenever Fix is tapped in Check my data, the phone compares entry ids with the server and sends whatever the server is missing.
 
 When a sign-in runs out, only syncing stops: the app stays usable and offers "Sign in to sync".
+
+## Website
+
+The same Flutter app, built for the web and served by the Worker as static files (`[assets]` in `wrangler.toml`), so it shares the API's address and needs no cross-origin access. Paths that are not one of its files go to the API.
+
+- **Database.** Drift runs on SQLite compiled to WebAssembly. `web/sqlite3.wasm` and `web/drift_worker.js` come from the drift package in `pubspec.lock` and are replaced together with it. The browser keeps the data in IndexedDB. `web/_headers` leaves out `Cross-Origin-Embedder-Policy`: with it drift picks a storage that made a sync take 7 seconds instead of 1.
+- **Phone only.** Detection, OCR, reminders, widget, updater and app lock are skipped with `kIsWeb`. Photos are shown straight from the server.
+- **Layout.** One 560 px column in the middle of a wide window.
+- **Sign-out** syncs, then empties the browser's copy. It refuses while changes are still waiting.
 
 ## Receipt pipeline
 
@@ -138,7 +147,7 @@ Tapping the banner starts the app with the detection id, which opens a Confirm s
 
 ## App state sync
 
-Small settings-like records (savings goal and sweeps, shop-to-category rules, remembered cards, reminder switches, pay link) are local key-value rows. They sync as one document, `{ "v": 1, "kv": {...} }`. The phone remembers the document as it stood after the last sync, which lets a pure function (`core/app_state.dart`, unit tested) decide the merge: if nothing changed locally, take the server copy; if something did, keep both and let the phone win conflicts. These values are only ever added or changed, never removed, so the union loses nothing. Only an allowlist of keys travels, in both directions, so a bad document cannot touch unrelated settings.
+Small settings-like records (savings goal and sweeps, shop-to-category rules, remembered cards, reminder switches, pay link, bill names, instalment plans, statement dates) are local key-value rows. They sync as one document, `{ "v": 1, "kv": {...} }`. The phone remembers the document as it stood after the last sync, which lets a pure function (`core/app_state.dart`, unit tested) decide the merge: if nothing changed locally, take the server copy; if something did, keep both, and what was changed here wins over the server's. These values are only ever added or changed, never removed, so the union loses nothing. Only an allowlist of keys travels, in both directions, so a bad document cannot touch unrelated settings.
 
 ## Categories
 
@@ -158,9 +167,25 @@ A bill becomes a list of slots, one per unit ordered. Each slot records who had 
 
 Only the payer's own share is saved as the transaction amount and counts toward the weekly cap. Each friend's share becomes a debt linked to the transaction id, so editing the receipt replaces its debts and deleting it removes them.
 
+## Bills, statements and instalments
+
+Everything on the Bills screen is worked out by `core/bills.dart` (pure Dart, unit tested) from entries and the `bills` table each time. Nothing has to run on the 10th or on a statement day, and the server needed no change.
+
+| Row id | What it is |
+|---|---|
+| `bt-<type>-<YYYY-MM>` | One of your bills, for the round that starts on the 10th of that month. No row yet means RM 0. |
+| `inst-<plan>-<n>` | One instalment. The plan is the id of the purchase, or a new one. |
+| `st-<account>-<YYYY-MM>` | A statement, by the month it closes in. Stored only once its total is changed or it is paid. |
+| `bill-<row id>` | The entry made by paying (in `transactions`). |
+
+- **Settings** are key-value rows in the app state document: `billtype.<id>`, `plan.<id>` (its account) and `stmt.<account>` (statement day, due day, first statement).
+- **An instalment has no paid mark of its own.** It is paid when its statement is, so undoing a payment cannot leave the two out of step.
+- **The entry for a statement** holds the full payment in `receipt_total_cents` and only the new spending in `amount_cents`. Its source is `recurring`, the closest the server accepts; the id tells it apart.
+- **A purchase with an instalment row is left out of totals** (`spendingProvider`), so it never counts next to its own payments.
+
 ## Weekly cap and carry-over
 
-Overspending in a week becomes debt that later weeks repay, taking at most a fixed share of the base cap each week. Underspending is never added to a later week; leftover money goes to the optional savings sweep instead. The available cap is derived from entries on demand, so edits to past entries correct everything after them.
+Overspending in a week becomes debt that later weeks repay, taking at most a fixed share of the base cap each week. Underspending is never added to a later week; leftover money could go to the savings sweep, which is hidden since 2.6.0. The available cap is derived from entries on demand, so edits to past entries correct everything after them.
 
 ## Notifications and widget
 

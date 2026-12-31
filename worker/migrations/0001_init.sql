@@ -12,7 +12,7 @@ CREATE TABLE transactions (
   id TEXT PRIMARY KEY,                       -- client-made UUID, so syncing twice never duplicates
   spent_at TEXT NOT NULL,                    -- YYYY-MM-DD, Asia/Kuala_Lumpur
   merchant TEXT NOT NULL,
-  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),  -- Liew's share; RM 12.50 = 1250
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),  -- your share; RM 12.50 = 1250
   direction TEXT NOT NULL DEFAULT 'spend' CHECK (direction IN ('spend','income')),
   receipt_total_cents INTEGER,               -- full receipt when items were split
   tax_cents INTEGER NOT NULL DEFAULT 0,

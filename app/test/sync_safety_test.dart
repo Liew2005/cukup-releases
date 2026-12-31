@@ -72,10 +72,11 @@ class FakeApi extends ApiClient {
   @override
   Future<Map<String, dynamic>> ledger() async => {'doc': ledgerDoc, 'updated_at': ledgerAt};
   @override
-  Future<Map<String, dynamic>> putLedger(String doc, String updatedAt) async {
+  Future<Map<String, dynamic>> putLedger(String doc, String updatedAt, {String? onTopOf}) async {
     final hook = duringLedgerPut;
     duringLedgerPut = null;
     if (hook != null) await hook();
+    if (ledgerAt != null && ledgerAt != onTopOf) return {'stored': false, 'doc': ledgerDoc, 'updated_at': ledgerAt};
     ledgerDoc = doc;
     ledgerAt = updatedAt;
     return {'stored': true, 'updated_at': updatedAt};
@@ -297,6 +298,68 @@ void main() {
   test('changing the cap does not rewrite how past weeks went', () async {
     expect(carryOver(base: 30000, pastSpent: [24000], pastCaps: [20000]).carried, 4000); // over the 200 it was then
     expect(carryOver(base: 30000, pastSpent: [24000]).carried, 0);
+  });
+
+  test('phone and website both change the friends list: nothing is lost, and removals stay removed', () async {
+    final api = FakeApi();
+    AppDatabase device() => AppDatabase.forTesting(NativeDatabase.memory());
+    final phone = device(), web = device();
+    Future<void> edit(AppDatabase db, void Function(Ledger l) change) async {
+      final l = await loadLedger(db);
+      change(l);
+      await db.setKv('ledger.doc', l.encode());
+      await db.setKv('ledger.updated', DateTime.now().toUtc().toIso8601String());
+      await db.setKv('ledger.dirty', '1');
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+    }
+
+    Debt debt(String id, String friend, int cents) => Debt(id: id, friendId: friend, date: '2026-12-20', title: id, cents: cents);
+    await edit(phone, (l) => l
+      ..friends.addAll([Friend(id: 'amy', name: 'Amy'), Friend(id: 'ben', name: 'Ben')])
+      ..debts.addAll([debt('d1', 'amy', 1000), debt('d2', 'ben', 2000)]));
+    await syncLedger(phone, api);
+    await syncLedger(web, api);
+    expect((await loadLedger(web)).totalOwed, 3000);
+
+    await edit(web, (l) => l.debts.add(debt('web', 'amy', 500)));
+    await edit(phone, (l) => l
+      ..debts.removeWhere((d) => d.id == 'd2')
+      ..payments.add(Payment(id: 'p1', friendId: 'amy', date: '2026-12-21', cents: 300)));
+    await syncLedger(web, api);
+    // another change lands on the server just as the phone sends its own
+    api.duringLedgerPut = () async {
+      await edit(web, (l) => l.friends.add(Friend(id: 'cat', name: 'Cat')));
+      await syncLedger(web, api);
+    };
+    expect(await syncLedger(phone, api), isTrue);
+    await syncLedger(web, api);
+    for (final db in [phone, web]) {
+      final l = await loadLedger(db);
+      expect(l.debts.map((d) => d.id).toSet(), {'d1', 'web'});
+      expect(l.payments.single.id, 'p1');
+      expect(l.friends.map((f) => f.name).toSet(), {'Amy', 'Ben', 'Cat'});
+      expect(await db.getKv('ledger.dirty'), '0');
+    }
+    expect(await loadLedger(phone).then((l) => l.updatedAt), api.ledgerAt);
+    await phone.close();
+    await web.close();
+  });
+
+  test('a friend removed on one side stays when the other side just gave them a new bill', () {
+    final base = Ledger(friends: [Friend(id: 'amy', name: 'Amy')]);
+    final merged = mergeLedgers(base, Ledger(), Ledger(friends: [Friend(id: 'amy', name: 'Amy')], debts: [Debt(id: 'd', friendId: 'amy', date: '2026-12-20', title: 'Lunch', cents: 900)]));
+    expect((merged.friends.single.name, merged.totalOwed), ('Amy', 900));
+  });
+
+  test('signing out of the website leaves nothing behind, and the next sign-in brings it all back', () async {
+    final (c, db, api) = boot();
+    await db.saveTxn(entry('kept'), const []);
+    await c.read(syncProvider.notifier).run();
+    await db.wipe();
+    expect([await db.allTxns(), await db.getCategories(), await db.pendingOpsInOrder(), await db.kvPrefix('')], everyElement(isEmpty));
+    await c.read(syncProvider.notifier).run();
+    expect((await db.allTxns()).single.id, 'kept');
+    expect(api.entries.keys, ['kept']);
   });
 
   test('a refused change is shown, and Try again sends it', () async {

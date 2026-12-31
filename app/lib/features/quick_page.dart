@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -56,6 +57,7 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_typed);
     _spot = SpotGrab(ref.read(dbProvider));
     final a = ref.read(accountsProvider).where((x) => x.id == widget.accountId).firstOrNull;
     if (a != null) {
@@ -67,9 +69,26 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typed);
     _name.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  void _press(String key) => setState(() {
+        _amount = applyKey(_amount, key);
+        _error = null;
+      });
+
+  /// On a laptop the amount can be typed too, whenever the cursor is not in a text box.
+  bool _typed(KeyEvent e) {
+    if (e is KeyUpEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (at != null && (at.widget is EditableText || at.findAncestorWidgetOfExactType<EditableText>() != null)) return false;
+    final key = e.logicalKey == LogicalKeyboardKey.backspace ? 'back' : e.character ?? '';
+    if (key != 'back' && !RegExp(r'^[0-9.]$').hasMatch(key)) return false;
+    _press(key);
+    return true;
   }
 
   /// Typing a shop you have used before brings back its usual category and payment method.
@@ -223,7 +242,7 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
                   }),
                 ),
                 if (payType == 'spaylater')
-                  const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted)))
+                  const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. It goes on the account\'s statement in Bills.', style: TextStyle(fontSize: 13, color: Brand.muted)))
                 else
                   CapSwitch(value: _capOverride ?? capDefault(spendCats.where((c) => c.id == selectedCat).firstOrNull?.name), onChanged: (v) => setState(() => _capOverride = v)),
                 SwitchListTile(
@@ -265,10 +284,7 @@ class _QuickPageState extends ConsumerState<QuickPage> with Once {
               if (split && cents != null && cents > 0) Text('Your share ${rm(_split(cents)[me] ?? 0)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.muted)),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
               const SizedBox(height: 4),
-              _Keypad(onKey: (k) => setState(() {
-                _amount = applyKey(_amount, k);
-                _error = null;
-              })),
+              _Keypad(onKey: _press),
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,

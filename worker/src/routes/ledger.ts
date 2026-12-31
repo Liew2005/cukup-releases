@@ -28,7 +28,9 @@ ledger.put('/', async (c) => {
   }
 
   const current = await c.env.DB.prepare('SELECT doc, updated_at FROM ledger WHERE id = 1').first<{ doc: string; updated_at: string }>();
-  if (current && current.updated_at > body.updated_at) {
+  // on_top_of: the copy the device started from. Another one by now means another device was first: it merges and tries again.
+  const moved = body.on_top_of !== undefined && (current?.updated_at ?? null) !== body.on_top_of;
+  if (current && (moved || current.updated_at > body.updated_at)) {
     return c.json({ stored: false, doc: current.doc, updated_at: current.updated_at }); // the server copy is newer: the phone should take it
   }
   await c.env.DB

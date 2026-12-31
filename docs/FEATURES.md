@@ -36,7 +36,7 @@
 
 **Manual entry.** "More options" (or Add entry) is the full form, for spending or income: amount, where (or from), description, category, payment method, date. Every entry form has the same Description box right under Where, and the description shows under the shop name in Activity and on Home.
 
-**Counts toward weekly cap.** Add, Quick add, Check and save and the Confirm sheet have a switch for whether an entry counts toward the weekly cap. Its starting position comes from the category (off for Bills by default), and your own choice is kept when you edit. SPayLater purchases never count, because they are repaid through the bill schedule.
+**Counts toward weekly cap.** Add, Quick add, Check and save and the Confirm sheet have a switch for whether an entry counts toward the weekly cap. Its starting position comes from the category (off for Bills by default), and your own choice is kept when you edit. Pay-later purchases never count, because they are repaid through their statement in Bills.
 
 **Custom categories.** Settings > Categories lists spending and income categories. Add your own, rename, drag to reorder, and set whether each one counts toward the weekly cap. The same can be done on the spot from any entry form: "+ New" at the end of the category chips adds one, and holding a chip opens rename and delete. Deleting a category moves its entries, repeating items and shop rules to Other (or Other income), so nothing is lost. Categories live on the server, so changes need a connection.
 
@@ -54,9 +54,13 @@ Changing accounts needs a connection. Insights lists spending by account.
 
 **Weekly cap.** A weekly limit with a progress view, an even-pace line (cap / 7) and a "safe to spend per day" figure. Overspending carries forward into later weeks, at most a fixed share of the base cap per week; the switch is in Settings.
 
-**Savings sweep.** When a week finishes under the cap, Cukup offers to move the difference toward a savings goal. Goals and progress show on the Bills screen.
+**Bills.** Your own monthly bills, such as rent, internet or gym. Each round runs from the 10th to the 9th: on the 10th every bill goes back to RM 0 and waits for the new amount. A bill that is still unpaid stays on the list. Reminders come 3 days before, 1 day before and on the day. Marking a bill paid makes a spending entry in the Bills category, on the day and account you paid with: part of your overall spending, never of your week. If a wallet notification logged the same payment, Cukup asks and keeps one.
 
-**Bills.** SPayLater and other bills with due dates. Purchases on SPayLater fall due on the 1st of the following month.
+**Statements.** Each credit card and pay-later account (SPayLater, Atome) can have a statement day and a due day, set on the account. Its purchases then add up on Bills until the statement day; after that the statement is to pay by the due day, and new purchases go on the next one. The total can be changed to match the real statement. Paying it adds only what was not counted yet (instalments, fees, interest), because purchases counted when they were bought.
+
+**Instalments.** From Bills > Add, or "Pay in instalments" on a card or pay-later purchase: the total to repay, how many payments, how many you have made already, and the statement the next one is on. The latest payment made can be recorded at the same time; earlier ones are not added. The purchase stops counting, and each payment counts when its statement is paid. Removing a plan with nothing paid makes the purchase count again.
+
+**Savings goal.** Hidden since 2.6.0. What was saved is kept.
 
 **Recurring.** Rent, salary and subscriptions that add themselves each month. After the app has been closed for a while it posts every missed month (up to 12) exactly once, and an entry you delete stays deleted.
 

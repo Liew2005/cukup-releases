@@ -70,7 +70,7 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(txnsProvider).asData?.value ?? const <Txn>[];
+    final all = ref.watch(spendingProvider);
     final cats = ref.watch(categoriesProvider).asData?.value ?? const <Cat>[];
     final cap = ref.watch(capCentsProvider).asData?.value ?? 25000;
     final names = {for (final c in cats) c.id: c.name};

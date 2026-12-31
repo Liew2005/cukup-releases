@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/bills.dart';
 import '../core/format.dart';
 import '../core/pay_types.dart';
 import '../core/time.dart';
@@ -17,6 +20,7 @@ import '../data/location.dart' show mapsLink;
 import '../data/receipt_photos.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
+import 'bill_forms.dart' show showPlanForm;
 
 const _sourceLabels = {'scan': 'Scanned receipt', 'manual': 'Added by hand', 'quick': 'Quick add', 'import': 'Shared screenshot', 'recurring': 'Recurring entry'};
 
@@ -56,6 +60,7 @@ class TxnDetailPage extends ConsumerWidget {
       ..clearSnackBars()
       ..showSnackBar(SnackBar(
         content: Text('Deleted ${t.merchant}'),
+        persist: false, // Flutter keeps one with a button open until it is tapped
         action: SnackBarAction(
             label: 'Undo',
             textColor: Brand.amber,
@@ -81,9 +86,12 @@ class TxnDetailPage extends ConsumerWidget {
 
     final income = t.direction == 'income';
     final later = t.paymentType == 'spaylater';
+    final bill = isBillEntry(t.id);
+    final planned = ref.watch(plannedProvider).contains(t.id);
+    final account = income || bill || planned ? null : ref.watch(accountsProvider).where((a) => hasStatements(a.type) && a.name.toLowerCase() == paidWith(t.paymentType, t.paymentMethod).toLowerCase()).firstOrNull;
     final catName = cats.where((c) => c.id == t.categoryId).map((c) => c.name).firstOrNull ?? '—';
     final split = t.receiptTotalCents != null && t.receiptTotalCents != t.amountCents;
-    final capNote = income ? 'No, income never counts' : later ? 'No, SPayLater is paid back through bills' : t.countsTowardCap ? 'Yes' : 'No';
+    final capNote = income ? 'No, income never counts' : bill ? 'No, bills never count' : planned ? 'No, it is on instalments' : later ? 'No, it is paid back through Bills' : t.countsTowardCap ? 'Yes' : 'No';
 
     Widget row(String label, String value) => Container(
           constraints: const BoxConstraints(minHeight: 52),
@@ -99,7 +107,7 @@ class TxnDetailPage extends ConsumerWidget {
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Back', onPressed: () => context.pop()),
         actions: [
-          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit', onPressed: () => context.push(items.isNotEmpty || shared ? '/review/$id' : '/edit/$id')),
+          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit', onPressed: () => bill ? context.go('/bills') : context.push(items.isNotEmpty || shared ? '/review/$id' : '/edit/$id')),
           IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Delete', onPressed: () => _delete(context, ref, t)),
         ],
       ),
@@ -110,13 +118,13 @@ class TxnDetailPage extends ConsumerWidget {
             Text(t.merchant, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
             const SizedBox(height: 6),
             Text(rm(t.amountCents, plus: income), style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: -1.8, height: 1.05, color: income ? Brand.forest : Brand.ink)),
-            if (split) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Your share of a ${rm(t.receiptTotalCents!)} receipt', style: const TextStyle(fontSize: 14, color: Brand.muted))),
+            if (split) Padding(padding: const EdgeInsets.only(top: 4), child: Text(bill ? 'New spending in a ${rm(t.receiptTotalCents!)} payment. The rest counted when you bought it.' : 'Your share of a ${rm(t.receiptTotalCents!)} receipt', style: const TextStyle(fontSize: 14, color: Brand.muted))),
             const SizedBox(height: 20),
             row('Date', shortDate(t.spentAt)),
             row(income ? 'Type' : 'Category', income ? 'Income · $catName' : catName),
             if (!income) row('Paid with', paidWith(t.paymentType, t.paymentMethod)),
             row('Counts toward cap', capNote),
-            row('Added', t.id.startsWith('det-') ? 'Detected payment' : _sourceLabels[t.source] ?? t.source),
+            row('Added', bill ? 'Bill payment' : t.id.startsWith('det-') ? 'Detected payment' : _sourceLabels[t.source] ?? t.source),
             if ((t.note ?? '').trim().isNotEmpty) row('Description', t.note!),
             if (t.reference != null) row('Reference', t.reference!),
             if (t.lat != null && t.lng != null)
@@ -138,6 +146,17 @@ class TxnDetailPage extends ConsumerWidget {
                   ),
                 ]),
               ),
+            if (planned) const Padding(padding: EdgeInsets.only(top: 12), child: Text('On instalments. Its payments are in Bills, and count as you pay them.', style: TextStyle(fontSize: 14, color: Brand.muted))),
+            if (account != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: OutlinedButton.icon(
+                  onPressed: () => showPlanForm(context, purchase: t, account: account),
+                  icon: const Icon(Icons.event_repeat, size: 20),
+                  label: const Text('Pay in instalments'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), foregroundColor: Brand.forest, side: const BorderSide(color: Brand.line)),
+                ),
+              ),
             if (items.isNotEmpty) ...[
               const SizedBox(height: 26),
               const Text('Items on the receipt', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -156,12 +175,36 @@ class TxnDetailPage extends ConsumerWidget {
               if (t.taxCents > 0) row('Tax', rm(t.taxCents)),
               if (t.receiptTotalCents != null) row('Receipt total', rm(t.receiptTotalCents!)),
             ],
-            if (!income) _ReceiptPhoto(txnId: t.id),
+            if (!income) kIsWeb ? _WebPhoto(txnId: t.id) : _ReceiptPhoto(txnId: t.id),
             const SizedBox(height: 22),
             Text('Created ${_when(t.createdAt)}${t.updatedAt != t.createdAt ? ' · Edited ${_when(t.updatedAt)}' : ''}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
           ],
         ),
       ),
+    );
+  }
+}
+
+final _webPhotoProvider = FutureProvider.autoDispose.family<Uint8List?, String>((ref, id) async {
+  final bytes = await ref.read(apiProvider).receipt(id);
+  return bytes == null ? null : Uint8List.fromList(bytes);
+}, retry: (_, _) => null);
+
+/// On the website the photo is only shown: it is taken, shrunk and kept on the phone.
+class _WebPhoto extends ConsumerWidget {
+  const _WebPhoto({required this.txnId});
+  final String txnId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bytes = ref.watch(_webPhotoProvider(txnId)).asData?.value;
+    if (bytes == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 26),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Receipt photo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(bytes, semanticLabel: 'Receipt photo', width: double.infinity, fit: BoxFit.fitWidth)),
+      ]),
     );
   }
 }

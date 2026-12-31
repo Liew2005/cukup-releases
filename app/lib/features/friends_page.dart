@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,7 +152,7 @@ class FriendDetailPage extends ConsumerWidget {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Text(msg, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Brand.muted))),
-          ListTile(leading: const Icon(Icons.qr_code_2), title: const Text('Share with my QR'), subtitle: const Text('Pick the WhatsApp chat'), onTap: () => ctx.pop('share')),
+          if (!kIsWeb) ListTile(leading: const Icon(Icons.qr_code_2), title: const Text('Share with my QR'), subtitle: const Text('Pick the WhatsApp chat'), onTap: () => ctx.pop('share')),
           if (wa != null) ListTile(leading: const Icon(Icons.chat_outlined), title: Text('Open ${f.name}\'s WhatsApp'), subtitle: const Text('Message only, no QR'), onTap: () => ctx.pop('chat')),
           ListTile(leading: const Icon(Icons.copy_outlined), title: const Text('Copy message'), onTap: () => ctx.pop('copy')),
         ]),
@@ -295,6 +296,7 @@ class FriendDetailPage extends ConsumerWidget {
                       ..clearSnackBars()
                       ..showSnackBar(SnackBar(
                         content: Text('Removed ${rm(p.cents)} from ${f.name}'),
+                        persist: false, // Flutter keeps one with a button open until it is tapped
                         action: SnackBarAction(label: 'Undo', textColor: Brand.amber, onPressed: () => notifier.restorePayment(p)),
                       ));
                   },

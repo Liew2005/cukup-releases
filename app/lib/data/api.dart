@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/config.dart';
@@ -57,7 +58,7 @@ class ApiException implements Exception {
 
 class ApiClient {
   ApiClient(this._auth, {required this.onUnauthorized}) {
-    _dio = Dio(BaseOptions(baseUrl: apiBase, connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 30), validateStatus: (_) => true));
+    _dio = Dio(BaseOptions(baseUrl: kIsWeb ? Uri.base.origin : apiBase, /* the website is served by the same Worker */ connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 30), validateStatus: (_) => true));
     _dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
       final t = _auth.token;
       if (t != null) o.headers['Authorization'] = 'Bearer $t';
@@ -141,9 +142,10 @@ class ApiClient {
   /// The friends ledger: `{doc, updated_at}`, both null when the server has none yet.
   Future<Map<String, dynamic>> ledger() async => Map<String, dynamic>.from((await _send('GET', '/ledger')) as Map);
 
-  /// `{stored: true}` or `{stored: false, doc, updated_at}` when the server copy is newer.
-  Future<Map<String, dynamic>> putLedger(String doc, String updatedAt) async =>
-      Map<String, dynamic>.from((await _send('PUT', '/ledger', body: {'doc': doc, 'updated_at': updatedAt})) as Map);
+  /// [onTopOf]: the time of the server copy this one was made from, null when there was none.
+  /// `{stored: true}`, or `{stored: false, doc, updated_at}` when the server has another copy by now.
+  Future<Map<String, dynamic>> putLedger(String doc, String updatedAt, {String? onTopOf}) async =>
+      Map<String, dynamic>.from((await _send('PUT', '/ledger', body: {'doc': doc, 'updated_at': updatedAt, 'on_top_of': onTopOf})) as Map);
 
   /// App state that is not an entry (goal, sweeps, shop rules, cards, switches): `{doc, updated_at}`, both null when the server has none.
   Future<Map<String, dynamic>> appState() async => Map<String, dynamic>.from((await _send('GET', '/state')) as Map);

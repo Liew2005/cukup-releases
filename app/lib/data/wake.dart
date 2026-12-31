@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +11,7 @@ import 'recurring_poster.dart';
 import 'today.dart';
 import 'updater.dart';
 
-const _syncEvery = Duration(minutes: 5);
+const _syncEvery = Duration(minutes: 1); // the phone and the website should not show different numbers for long
 
 /// What used to happen only when the app started fresh, done again when you come back to it or the day changes:
 /// repeating entries that are due, a sync if the last one is a while ago, and an update check once a day.
@@ -26,6 +27,7 @@ final wakeProvider = Provider<void>((ref) {
   }
 
   final watcher = AppLifecycleListener(onResume: wake);
+  if (kIsWeb) Future.microtask(wake); // a refreshed page can open on any screen, not only Home, which syncs by itself
   ref.onDispose(watcher.dispose);
   ref.listen(todayProvider, (_, _) => wake());
   ref.listen(capCentsProvider, (_, _) => noteWeekCap(ref.read(dbProvider)).catchError((_) {}), fireImmediately: true);

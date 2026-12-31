@@ -9,12 +9,12 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 ![Dart](https://img.shields.io/badge/Dart-3.13-0175C2?logo=dart&logoColor=white)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Hono-3178C6?logo=typescript&logoColor=white)
-![Platform](https://img.shields.io/badge/Android-sideloaded-3DDC84?logo=android&logoColor=white)
+![Platform](https://img.shields.io/badge/Android%20%2B%20Web-3DDC84?logo=android&logoColor=white)
 ![Cost](https://img.shields.io/badge/running%20cost-RM%200-2ea44f)
-![Version](https://img.shields.io/badge/version-2.4.1-1f6f4a)
-![Tests](https://img.shields.io/badge/tests-236%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
+![Version](https://img.shields.io/badge/version-2.7.0-1f6f4a)
+![Tests](https://img.shields.io/badge/tests-260%20Flutter%20%2B%20Kotlin%20%2B%20worker%20suites-brightgreen)
 
-[Download](#download) · [What's new](#whats-new-in-20) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
+[Download](#download) · [What's new](#whats-new) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Getting started](#getting-started) · [Docs](#documentation)
 
 </div>
 
@@ -24,7 +24,7 @@ Scan a receipt, catch every e-wallet and card payment, split the bill with frien
 
 ## Download
 
-Current version: **2.4.1** ([what changed](docs/CHANGELOG.md)). Android only (sideloaded). Builds are **not public at the moment**: the app is in private use, and updates are delivered only to signed-in phones through its own server.
+Current version: **2.7.0** ([what changed](docs/CHANGELOG.md)), for Android (sideloaded) and the browser. Builds and the live site are **not public**: the app is in private use, and updates are delivered only to signed-in phones through its own server.
 
 To run Cukup yourself, deploy your own Worker and build the app from this source (see [Getting started](#getting-started)).
 
@@ -32,9 +32,21 @@ To run Cukup yourself, deploy your own Worker and build the app from this source
 
 *Cukup* means "enough" in Malay. Most expense trackers want a subscription, a bank login, or both. Cukup is built around one question: **"Am I still within what I decided is enough this week?"**
 
-It is a personal project I designed, built, and use every day. It covers the full path from idea to product: requirements and planning, a Flutter Android client, a serverless backend, an OCR and AI receipt pipeline, over-the-air updates, and a test suite. It runs on free tiers, so the running cost is RM 0.
+It is a personal project I designed, built, and use every day. It covers the full path from idea to product: requirements and planning, a Flutter client for Android and the web, a serverless backend, an OCR and AI receipt pipeline, over-the-air updates, and a test suite. It runs on free tiers, so the running cost is RM 0.
 
-## What's new in 2.0
+## What's new
+
+**2.7: Cukup in the browser.** The same Flutter app, compiled for the web and served by the same Worker. Two devices can now change the data at once: each keeps the copy it last agreed on with the server, and a three-way merge puts both sets of changes together.
+
+**2.6: bills, statements and instalments.** Each card and pay-later account has a statement day and a due day, and its bill adds up from your purchases. Instalments land on the right statements, and nothing is counted twice: paying a statement adds only what was not counted when you bought it.
+
+<table>
+<tr><td align="center" width="68%"><img src="docs/screenshots/09-website.png" alt="Cukup in a laptop browser: left this week, accounts and the week's bars" width="560"><br><sub>In the browser</sub></td><td align="center" width="32%"><img src="docs/screenshots/10-bills.png" alt="Bills: card and pay-later statements that add up by themselves, and monthly bills" width="220"><br><sub>Statements, instalments and monthly bills</sub></td></tr>
+</table>
+
+<p align="center"><sub>Real screens, sample data.</sub></p>
+
+**Since 2.0**
 
 - **Catches payments for you.** TNG, ShopeePay, Grab, Google Wallet taps and 7 Malaysian banks: a banner drops down with the amount, shop and category. Nothing is saved until you tap Save.
 - **Accounts as cards.** "AmBank Visa", "TNG", "Cash": slide through them to see what you spent with each. Only the last 4 digits of a card are ever kept.
@@ -74,10 +86,9 @@ Full history in the [changelog](docs/CHANGELOG.md).
 |---|---|
 | **Weekly cap** | A weekly limit with carry-over that is always recomputed from your entries. |
 | **Categories and accounts** | Your own, editable from any form; each category decides whether it counts toward the cap. |
-| **Bills and recurring** | SPayLater and other bills, plus rent, salary and subscriptions that post themselves. |
+| **Bills and recurring** | Monthly bills you fill in each round, card and pay-later statements that add up by themselves, instalments, plus rent, salary and subscriptions that post themselves. |
 | **Insights and Month in review** | Totals, category donut, 8-week trend, and a monthly summary with a reminder on the 1st. |
 | **Search and filters** | Activity filtered by period, payment type, direction and outside-the-cap, with a running total. |
-| **Savings sweep** | Money left under last week's cap moves toward a goal in one tap. |
 
 ### Friends
 
@@ -115,11 +126,13 @@ flowchart LR
     end
 
     subgraph Edge["Cloudflare (free tier)"]
-        W["Worker (Hono, TypeScript)"]
-        D1[("D1 database<br/>entries + receipt photos")]
+        W["Worker (Hono, TypeScript)<br/>API + website files"]
+        D1[("D1 databases<br/>entries, receipt photos")]
         W --> D1
     end
 
+    WEB["Browser (Flutter web)<br/>SQLite in WebAssembly"]
+    WEB <-->|"JWT, sync"| W
     G["Gemini API"]
     GH["Private GitHub repo<br/>version.json + APK"]
 
@@ -130,7 +143,7 @@ flowchart LR
     W -->|"read-only token"| GH
 ```
 
-The phone is the source of truth for the person using it and works fully offline. The Worker stores a copy, parses receipts, and keeps a second device in step. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The phone is the source of truth for the person using it and works fully offline. The Worker stores a copy, parses receipts, serves the website, and keeps the devices in step. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Tech stack
 
@@ -147,9 +160,10 @@ The phone is the source of truth for the person using it and works fully offline
 - **Money is never a float.** Every amount is an integer number of sen. Splits use largest-remainder allocation so shares always add up to the receipt exactly.
 - **Don't trust the model.** Gemini output is passed through a reconciliation step (`worker/src/receipt.ts`) that enforces quantity x unit price, copies only printed tax lines, and flags totals that do not match, instead of silently "fixing" them.
 - **Offline first, sync that cannot double-post.** Entries have client-made UUIDs and soft deletes, so syncing twice never duplicates. Recurring entries use fixed ids per item and month. Settings-like data (savings goal, shop rules, remembered cards, reminder switches) syncs as one merged document.
+- **Two devices, no lost edits.** The friends ledger and settings use a three-way merge against the last agreed copy, and the server turns away a write made from an outdated one. Tested with two browsers saving at the same moment.
 - **Headless save.** Tapping Save on a payment banner starts the app's own Dart code in the background with no screen, so the entry, the home-screen widget, the cap alert and the server are up to date without opening the app. There is one copy of the save logic, and it is idempotent.
 - **One purchase, one prompt.** A card payment is often reported by both the bank and Google Wallet. The Kotlin rules merge them into one detection and are unit tested.
-- **Derived, not stored.** The weekly carry-over is computed from entries every time, so it can never drift out of date.
+- **Derived, not stored.** The weekly carry-over, card statements and monthly bill rounds are computed from entries every time, so they can never drift out of date and need no scheduled jobs.
 - **Pure, tested core.** Split maths, carry-over, duplicate detection, recurring schedules, the notification and screenshot parsers and the update parser are plain Dart with unit tests and no Flutter dependency.
 - **Private by design.** Payment detection uses an allowlist of apps, masks long numbers before logging, never logs personal messages, and keeps everything on the device.
 - **Security by default.** All routes except `/health` and `/auth` require a token. CSV export neutralises spreadsheet formula injection. See [docs/SECURITY.md](docs/SECURITY.md).
@@ -159,19 +173,21 @@ The phone is the source of truth for the person using it and works fully offline
 
 ```
 cukup/
-├── app/                     Flutter Android app
+├── app/                     Flutter app (Android and web)
 │   ├── lib/
 │   │   ├── core/            Pure logic: splits, ledger, carry, parsing, CSV
 │   │   ├── data/            Database, API client, sync, OCR, notifications
 │   │   ├── features/        Screens and widgets
 │   │   └── theme/
 │   ├── test/                Unit tests
+│   ├── web/                 Page shell, security headers, SQLite for the browser
 │   └── android/             Widget, shortcuts, notification listener, Quick Settings tile, installer provider
 ├── worker/                  Cloudflare Worker API
 │   ├── src/                 Routes, auth, TOTP, receipt reconciliation
 │   ├── migrations/          D1 schema and seed
 │   └── scripts/             Password, 2FA and secret-rotation helpers, tests
 ├── scripts/release.ps1      Build, sign and publish an OTA release
+├── scripts/release-web.ps1  Build the website and deploy it with the Worker
 ├── scripts/export-public.ps1  Builds this public copy with placeholders
 └── docs/                    Architecture, features, API, setup, security
 ```
@@ -184,18 +200,23 @@ You need Flutter, Node 20+, a free Cloudflare account and a free Gemini API key.
 # 1. Backend
 cd worker
 npm install
-npx wrangler d1 create cukup            # copy the database_id into wrangler.toml
+npx wrangler d1 create cukup            # copy each database_id into wrangler.toml
+npx wrangler d1 create cukup-photos
 npx wrangler d1 migrations apply cukup --remote
+npx wrangler d1 migrations apply cukup-photos --remote
 node scripts/hash-password.mjs "a long password"   # prints the hash
 npx wrangler secret put APP_PASSWORD_HASH
 npx wrangler secret put JWT_SECRET
 npx wrangler secret put GEMINI_API_KEY
-npx wrangler deploy
 
-# 2. App
+# 2. Website and API, online together
+cd ../app && flutter pub get
+flutter build web --release --no-web-resources-cdn
+cd ../worker && npx wrangler deploy
+
+# 3. Android app
 cd ../app
 # set apiBase in lib/core/config.dart to your Worker URL
-flutter pub get
 flutter run
 ```
 

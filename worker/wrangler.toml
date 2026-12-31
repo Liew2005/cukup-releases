@@ -8,7 +8,7 @@ preview_urls = false
 # Run the Worker near Google's Singapore region instead.
 [vars]
 # The private repo that holds the app builds. The token to read it is a secret: wrangler secret put GITHUB_TOKEN
-RELEASES_REPO = "Liew2005/cukup-builds"
+RELEASES_REPO = "your-name/your-private-builds-repo"
 
 [placement]
 region = "gcp:asia-southeast1"
@@ -25,6 +25,10 @@ binding = "PHOTOS"
 database_name = "cukup-photos"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations_photos"
+
+# The website (app/build/web, made by scripts/release-web.ps1). A path that is not one of its files goes to src/index.ts.
+[assets]
+directory = "../app/build/web"
 
 # Hourly upkeep of the photos.
 [triggers]

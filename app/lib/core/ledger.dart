@@ -175,6 +175,34 @@ class Ledger {
   }
 }
 
+/// Two devices changed the ledger since both had [base]: what was added, changed or removed in [mine] is done to [theirs].
+/// Where both changed the same thing, mine wins. A friend who still has bills or payments afterwards is kept.
+Ledger mergeLedgers(Ledger base, Ledger mine, Ledger theirs) {
+  Map<String, T> merge<T>(Map<String, T> b, Map<String, T> m, Map<String, T> t) {
+    final out = {...t};
+    for (final id in {...b.keys, ...m.keys}) {
+      if (jsonEncode(b[id]) == jsonEncode(m[id])) continue; // not touched here
+      final now = m[id];
+      if (now == null) {
+        out.remove(id);
+      } else {
+        out[id] = now;
+      }
+    }
+    return out;
+  }
+
+  Map<String, Friend> friendsOf(Ledger l) => {for (final f in l.friends) f.id: f};
+  final debts = merge({for (final d in base.debts) d.id: d}, {for (final d in mine.debts) d.id: d}, {for (final d in theirs.debts) d.id: d});
+  final payments = merge({for (final p in base.payments) p.id: p}, {for (final p in mine.payments) p.id: p}, {for (final p in theirs.payments) p.id: p});
+  final friends = merge(friendsOf(base), friendsOf(mine), friendsOf(theirs));
+  final known = {...friendsOf(theirs), ...friendsOf(mine)};
+  for (final id in {for (final d in debts.values) d.friendId, for (final p in payments.values) p.friendId}) {
+    if (!friends.containsKey(id) && known[id] != null) friends[id] = known[id]!;
+  }
+  return Ledger(friends: [...friends.values], debts: [...debts.values], payments: [...payments.values], splits: merge(base.splits, mine.splits, theirs.splits));
+}
+
 /// Malaysian mobile number to the digits WhatsApp wants: 012-345 6789 and +60 12 345 6789 both become 60123456789.
 String? whatsappNumber(String? raw) {
   if (raw == null) return null;

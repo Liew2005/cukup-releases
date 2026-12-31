@@ -1,4 +1,5 @@
 import '../data/db.dart';
+import 'bills.dart' show isBillEntry;
 import 'pay_notif.dart';
 import 'time.dart';
 
@@ -7,6 +8,9 @@ const sameWindow = Duration(hours: 2);
 
 bool isDetectedEntry(Txn t) => t.id.startsWith('det-');
 
+/// Logged by itself on a set day, so it says nothing about when it was paid. A bill you marked paid does.
+bool isAutomatic(Txn t) => t.source == 'recurring' && !isBillEntry(t.id);
+
 /// The entry that may be the same payment, logged the other way: [detected] true looks for one you logged yourself when a
 /// notification is being saved, false for a saved notification when you log one yourself. Same amount (or whole bill),
 /// logged within two hours of [at] and dated within a day of [date]. The closest in time wins.
@@ -14,7 +18,7 @@ Txn? findSameNow(List<Txn> recent, {required int cents, required DateTime at, re
   Txn? best;
   Duration? gap;
   for (final t in recent) {
-    if (t.deletedAt != null || t.direction != 'spend' || t.source == 'recurring' || isDetectedEntry(t) == detected) continue;
+    if (t.deletedAt != null || t.direction != 'spend' || isAutomatic(t) || isDetectedEntry(t) == detected) continue;
     if (t.amountCents != cents && t.receiptTotalCents != cents) continue;
     if (daysBetween(t.spentAt, date).abs() > 1) continue;
     final made = DateTime.tryParse(t.createdAt);

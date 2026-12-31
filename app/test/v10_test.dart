@@ -146,6 +146,11 @@ void main() {
       expect(merged, {'goal.name': 'Bike', 'rule.mixue': '1', 'rule.kfc': '1'});
     });
 
+    test('a change here does not undo another one made on the website', () {
+      final merged = mergeState(local: {'goal.name': 'Trip', 'rule.kfc': '2'}, synced: {'goal.name': 'Trip', 'rule.kfc': '1'}, remote: {'goal.name': 'Laptop', 'rule.kfc': '1'});
+      expect(merged, {'goal.name': 'Laptop', 'rule.kfc': '2'});
+    });
+
     test('nothing on the server yet: the phone copy goes up', () {
       expect(mergeState(local: {'goal.name': 'Trip'}, synced: null, remote: null), {'goal.name': 'Trip'});
       expect(sameState({'a': '1'}, {'a': '1'}), isTrue);

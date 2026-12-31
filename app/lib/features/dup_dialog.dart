@@ -30,8 +30,9 @@ class DupResult {
 /// - [photoTotal]: set for a scanned receipt (what it comes to). It can also be answered by putting the photo on the entry
 ///   that is there, and the only payment of that amount within a day is noticed under any name.
 /// - [paidCents]: the whole bill when [amountCents] is only your share.
+/// - [forBill]: a bill is being marked paid. "Same payment" then means the bill takes the place of the entry that is there.
 Future<DupResult> askDuplicate(BuildContext context, WidgetRef ref,
-    {required String merchant, required int amountCents, required String date, String? reference, String direction = 'spend', int? photoTotal, int? paidCents, int? detectedAt, bool offerSame = true}) async {
+    {required String merchant, required int amountCents, required String date, String? reference, String direction = 'spend', int? photoTotal, int? paidCents, int? detectedAt, bool offerSame = true, bool forBill = false}) async {
   final recent = await ref.read(dbProvider).watchTxns(limit: 300).first;
   final paid = paidCents ?? amountCents;
   final strict = findDuplicate(recent, merchant: merchant, amountCents: amountCents, date: date, reference: reference, direction: direction);
@@ -50,7 +51,7 @@ Future<DupResult> askDuplicate(BuildContext context, WidgetRef ref,
 
   final found = dup;
   if (found != null) {
-    final canSame = detectedAt != null && offerSame && !isDetectedEntry(found);
+    final canSame = forBill || (detectedAt != null && offerSame && !isDetectedEntry(found));
     final what = '${rm(found.amountCents)} at ${found.merchant} on ${shortDate(found.spentAt)}';
     final answer = await showDialog<DupAnswer>(
       context: context,
@@ -58,7 +59,9 @@ Future<DupResult> askDuplicate(BuildContext context, WidgetRef ref,
         title: Text(strict == null ? 'Is this the same payment?' : 'Already logged?'),
         content: Text(canAdd
             ? 'You have $what. If this is its receipt, you can add the photo to it.'
-            : canSame
+            : forBill
+                ? 'You have $what. If this is that payment, the bill takes its place, so it is counted once.'
+                : canSame
                 ? 'You logged $what yourself. If this is that payment, keep yours and nothing is added.'
                 : 'You have $what. This looks like the same one.'),
         actionsOverflowButtonSpacing: 4,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/pay_types.dart';
 import '../data/api.dart';
+import '../data/bill_pay.dart';
 import '../data/db.dart';
 import '../data/providers.dart';
 import '../theme/theme.dart';
@@ -50,7 +51,9 @@ Future<bool> deletePaymentMethod(BuildContext context, WidgetRef ref, PayMethod 
     ),
   );
   if (ok != true || !context.mounted) return false;
-  return runMethodChange(context, ref, (api) => api.deletePaymentMethod(m.id), done: '${m.name} deleted');
+  final gone = await runMethodChange(context, ref, (api) => api.deletePaymentMethod(m.id), done: '${m.name} deleted');
+  if (gone) await clearStatementDates(ref.read(dbProvider), m.id);
+  return gone;
 }
 
 /// Account chips used on every entry form: tap to pick, "+ New" to add one, hold a chip to edit or delete it.

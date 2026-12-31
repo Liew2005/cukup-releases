@@ -125,7 +125,8 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
     final f = _f.copyWith(query: _search.text);
 
     final txns = applyFilter(all, f, today: today, categoryNames: catNames);
-    final totals = totalsOf(txns);
+    final planned = ref.watch(plannedProvider); // listed, but it is their payments that count
+    final totals = totalsOf([for (final t in txns) if (!planned.contains(t.id)) t]);
     final shownCats = cats.where((c) => f.direction == 'all' || c.kind == f.direction).toList();
 
     // Rows: a header per day (with that day's spend), then its entries.
@@ -135,7 +136,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
       if (t.spentAt != current) {
         current = t.spentAt;
         final day = current;
-        final spend = txns.where((x) => x.spentAt == day && x.direction == 'spend').fold<int>(0, (s, x) => s + x.amountCents);
+        final spend = txns.where((x) => x.spentAt == day && x.direction == 'spend' && !planned.contains(x.id)).fold<int>(0, (s, x) => s + x.amountCents);
         rows.add((label: _dayLabel(day, today), spend: spend));
       }
       rows.add(t);
@@ -185,7 +186,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
               if (_f.hasExtra) Text(_extraLabel(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Brand.forest)),
               Text(
                 [
-                  '${totals.count} ${totals.count == 1 ? 'entry' : 'entries'}',
+                  '${txns.length} ${txns.length == 1 ? 'entry' : 'entries'}',
                   if (totals.spentCents > 0) 'spent ${rm(totals.spentCents)}',
                   if (totals.incomeCents > 0) 'in ${rm(totals.incomeCents)}',
                 ].join(' · '),
@@ -245,6 +246,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
           ..clearSnackBars()
           ..showSnackBar(SnackBar(
             content: Text('Deleted ${t.merchant}'),
+            persist: false, // Flutter keeps one with a button open until it is tapped
             action: SnackBarAction(
                 label: 'Undo',
                 textColor: Brand.amber,

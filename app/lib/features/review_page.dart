@@ -831,7 +831,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> with Once {
               _payRead = false;
               _error = null;
             })),
-            if (_payment == 'spaylater') const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. You pay it back through the SPayLater schedule.', style: TextStyle(fontSize: 13, color: Brand.muted))),
+            if (_payment == 'spaylater') const Padding(padding: EdgeInsets.only(top: 8), child: Text('Stays out of your weekly cap. It goes on the account\'s statement in Bills.', style: TextStyle(fontSize: 13, color: Brand.muted))),
             if (_payment != 'spaylater') CapSwitch(value: _capOverride ?? capDefault(spendCats[selectedCat]), onChanged: (v) => setState(() => _capOverride = v)),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
             const SizedBox(height: 22),

@@ -2,6 +2,7 @@ import '../data/db.dart';
 
 // Words for each way to pay, as order pages print them. SPayLater comes before ShopeePay: its long name contains it.
 final _later = RegExp(r'\bs\s?pay\s?later\b|\bshopee\s?pay\s?later\b|\bpay\s?later\b|先用后付', caseSensitive: false);
+final _shopeeLater = RegExp(r's\s?pay\s?later|shopee', caseSensitive: false);
 final _wallets = <RegExp, RegExp>{
   RegExp(r'shopee\s?pay', caseSensitive: false): RegExp(r'shopee', caseSensitive: false),
   RegExp(r"touch\s?['’`]?\s?n\s?['’`]?\s?go|\btng\b", caseSensitive: false): RegExp(r"touch|\btng\b", caseSensitive: false),
@@ -24,7 +25,11 @@ PayMethod? accountForHint(List<PayMethod> accounts, String? hint) {
 
   final same = accounts.where((a) => a.name.trim().toLowerCase() == low).firstOrNull;
   if (same != null) return same;
-  if (_later.hasMatch(h)) return accounts.where((a) => a.type == 'spaylater').firstOrNull;
+  if (_later.hasMatch(h)) {
+    // Atome is one as well: the one the page names, else Shopee's, else the first.
+    final later = accounts.where((a) => a.type == 'spaylater');
+    return later.where((a) => low.contains(a.name.trim().toLowerCase())).firstOrNull ?? later.where((a) => _shopeeLater.hasMatch(a.name)).firstOrNull ?? later.firstOrNull;
+  }
   for (final digits in RegExp(r'(?<!\d)\d{4}(?!\d)').allMatches(h)) {
     final card = only(accounts.where((a) => a.last4 == digits.group(0)));
     if (card != null) return card;

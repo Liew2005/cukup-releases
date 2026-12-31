@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../core/format.dart';
 import '../data/app_lock.dart';
 import '../data/ledger.dart' show loadPayLink, savePayLink;
-import '../data/db.dart';
 import 'export_action.dart';
 import 'notif_switch.dart';
 import 'carry_switch.dart';
@@ -84,14 +84,24 @@ class SettingsPage extends ConsumerWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Sign out?'),
-        content: const Text('Entries stay safe on your server. You will need your password to sign back in.'),
+        content: const Text(kIsWeb ? 'Your entries are removed from this browser and stay safe on your server.' : 'Entries stay safe on your server. You will need your password to sign back in.'),
         actions: [
           TextButton(onPressed: () => c.pop(false), child: const Text('Cancel')),
           TextButton(onPressed: () => c.pop(true), child: const Text('Sign out', style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w800))),
         ],
       ),
     );
-    if (ok == true) await ref.read(authProvider.notifier).logout();
+    if (ok != true) return;
+    if (kIsWeb) {
+      final db = ref.read(dbProvider);
+      await ref.read(syncProvider.notifier).run();
+      if ((await db.pendingOpsInOrder()).isNotEmpty || await db.getKv('ledger.dirty') == '1') {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Some changes are not on your server yet. Sync first, then sign out.')));
+        return;
+      }
+      await db.wipe();
+    }
+    await ref.read(authProvider.notifier).logout();
   }
 
   @override
@@ -148,13 +158,13 @@ class SettingsPage extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/accounts'),
               ),
-              ListTile(
+              if (!kIsWeb) ListTile(
                 title: const Text('Detect payments'),
                 subtitle: const Text('Notices TNG, ShopeePay, Grab and bank payments and asks to save them', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/detected'),
               ),
-              const LocationSetting(),
+              if (!kIsWeb) const LocationSetting(),
               ListTile(
                 title: const Text('Repeating entries'),
                 subtitle: const Text('Rent, salary, subscriptions that log themselves', style: TextStyle(fontSize: 12, color: Brand.muted)),
@@ -170,7 +180,7 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => _editPayLink(context, ref),
               ),
             ]),
-            section('Reminders', [
+            if (!kIsWeb) section('Reminders', [
               const NotifSwitch(kind: 'bills', title: 'Bill reminders', subtitle: '3 days and 1 day before, and on the due day, 9am'),
               const NotifSwitch(kind: 'daily', title: 'Evening nudge', subtitle: 'About 9:20pm, only on days you have logged nothing'),
               const NotifSwitch(kind: 'weekly', title: 'Sunday summary', subtitle: 'How the week went, Sunday 8pm'),
@@ -192,8 +202,8 @@ class SettingsPage extends ConsumerWidget {
                 },
               ),
             ]),
-            section('App', [const UpdateTile()]),
-            section('Security', [
+            if (!kIsWeb) section('App', [const UpdateTile()]),
+            if (!kIsWeb) section('Security', [
               SwitchListTile(
                 title: const Text('App lock'),
                 subtitle: const Text('Fingerprint or phone PIN when you open Cukup', style: TextStyle(fontSize: 12, color: Brand.muted)),
@@ -218,7 +228,7 @@ class SettingsPage extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/attention'),
                 ),
-              ListTile(
+              if (!kIsWeb) ListTile(
                 title: const Text('Check my data'),
                 subtitle: const Text('Is everything on your server, and is anything logged twice?', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 trailing: const Icon(Icons.chevron_right),
@@ -232,11 +242,13 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ListTile(
                 title: const Text('Export everything (CSV)'),
-                subtitle: const Text('Opens the share sheet so you can save it to Drive or email it', style: TextStyle(fontSize: 12, color: Brand.muted)),
+                subtitle: const Text(kIsWeb ? 'Downloads a file you can open in Excel' : 'Opens the share sheet so you can save it to Drive or email it', style: TextStyle(fontSize: 12, color: Brand.muted)),
                 trailing: const Icon(Icons.ios_share_rounded, color: Brand.forest),
                 onTap: () async {
-                  final all = ref.read(txnsProvider).asData?.value ?? const <Txn>[];
-                  final cats = ref.read(categoriesProvider).asData?.value ?? const <Cat>[];
+                  final db = ref.read(dbProvider); // not from the screens' lists: on the website this can be the first page opened
+                  final all = await db.watchTxns().first;
+                  final cats = await db.getCategories();
+                  if (!context.mounted) return;
                   await exportCsv(context, all, {for (final c in cats) c.id: c.name}, label: 'all');
                 },
               ),

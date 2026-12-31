@@ -4,7 +4,7 @@
 param(
   [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Name,
   [Parameter(Mandatory = $true)][string]$Notes,
-  [string]$Repo = 'Liew2005/cukup-builds',
+  [string]$Repo = 'your-name/your-private-builds-repo',
   [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'

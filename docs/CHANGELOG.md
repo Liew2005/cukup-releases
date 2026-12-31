@@ -2,6 +2,39 @@
 
 Installed apps update themselves from the release feed. Each release lists the build number Android sees.
 
+## 2.7.0 (build 24), 31 December 2026
+
+**Cukup on your laptop**
+- A website version, at your server's own address: Home, Quick add, Activity, Bills, Accounts, Insights and Friends, with the same data as the phone. Sign in with your Cukup password. Signing out removes everything from that browser.
+- Payment detection, reading receipts, reminders, the widget and the fingerprint lock stay on the phone. A receipt photo can be seen on the website, not added.
+- In Quick add the amount can be typed on a keyboard.
+
+**Two devices**
+- Friends: changes made on the phone and the website at the same time are put together. Before, the newest copy replaced the other. The same goes for shop rules, bill names and other small settings.
+- Coming back to Cukup syncs when the last sync is over a minute ago (was five).
+
+## 2.6.1 (build 23), 30 December 2026
+
+- Instalments that were running already: say how many payments you have made, and the next one is numbered from there. The latest payment can be added to your spending with its date and account.
+- The "Deleted" message with Undo closes by itself again after a few seconds.
+
+## 2.6.0 (build 22), 30 December 2026
+
+**Bills**
+- Add any monthly bill by name. On the 10th each goes back to RM 0 for you to enter the new amount; one you have not paid stays until you do.
+- Marking a bill paid adds it to your overall spending on the day and the account you paid with. It never counts in your week. Undo, or deleting the entry, makes the bill unpaid again.
+
+**Card and pay-later statements**
+- Give each credit card and pay-later account (SPayLater, Atome) a statement day and a due day. Its bill builds up from your purchases and closes on the statement day; later purchases go on the next one.
+- Paying a statement adds only what was not counted yet: instalments, fees and interest. Purchases counted when you bought them.
+
+**Instalments**
+- Add something you are paying off, or open a purchase and tap "Pay in instalments". The payments land on the account's next statements. The purchase itself stops counting, in the week and overall.
+
+**Changed**
+- Unpaid SPayLater bills from earlier versions join the statement due in the same month once SPayLater has its dates.
+- The savings goal and its weekly offer are hidden for now. Everything saved is kept.
+
 ## 2.5.0 (build 21), 24 December 2026
 
 **Log a purchase from a screenshot**

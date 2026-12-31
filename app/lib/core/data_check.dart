@@ -52,7 +52,7 @@ DataCheck compareData({required List<Txn> local, required List<Map<String, dynam
 
 /// A noticed payment and one logged by hand or scan, of the same amount and logged within two hours of each other.
 List<DoublePair> findDoubles(List<Txn> live, [Set<String> settled = const {}]) {
-  final own = [for (final t in live) if (t.deletedAt == null && t.direction == 'spend' && t.source != 'recurring' && !isDetectedEntry(t)) t];
+  final own = [for (final t in live) if (t.deletedAt == null && t.direction == 'spend' && !isAutomatic(t) && !isDetectedEntry(t)) t];
   final out = <DoublePair>[];
   for (final d in live) {
     if (d.deletedAt != null || d.direction != 'spend' || !isDetectedEntry(d)) continue;

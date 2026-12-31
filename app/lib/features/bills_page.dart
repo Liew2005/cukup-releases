@@ -1,67 +1,69 @@
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
+import '../core/bills.dart';
 import '../core/format.dart';
-import '../core/push_body.dart' show maxCents;
 import '../core/time.dart';
 import '../data/db.dart';
 import '../data/providers.dart';
 import '../data/today.dart';
 import '../theme/theme.dart';
-import 'chips.dart';
-import 'once.dart';
-import 'sweep_cards.dart';
+import 'bill_forms.dart';
+import 'payment_picker.dart' show editPaymentMethod;
 
-const _kinds = {'spaylater': 'SPayLater', 'credit_card': 'Credit card', 'rent': 'Rent', 'utilities': 'Utilities', 'other': 'Other'};
-
-/// SPayLater (and other) bills. Purchases made on SPayLater in a month fall due on the 1st of the next month.
+/// Your own bills for this round, and the statements of cards and pay-later accounts (see core/bills.dart).
 class BillsPage extends ConsumerWidget {
   const BillsPage({super.key});
 
-  Future<void> _togglePaid(BuildContext context, WidgetRef ref, Bill b) async {
-    final db = ref.read(dbProvider);
-    final paid = b.paidAt == null;
-    await db.saveBill(BillsCompanion(id: Value(b.id), name: Value(b.name), kind: Value(b.kind), dueDate: Value(b.dueDate), amountCents: Value(b.amountCents), paidAt: Value(paid ? todayKL() : null)));
-    ref.read(syncProvider.notifier).run();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content: Text(paid ? '${b.name} marked paid' : '${b.name} back to unpaid'),
-        action: SnackBarAction(label: 'Undo', textColor: Brand.amber, onPressed: () => _togglePaid(context, ref, b.copyWith(paidAt: Value(paid ? todayKL() : null)))),
-      ));
-  }
-
-  Future<void> _edit(BuildContext context, WidgetRef ref, {Bill? bill, int? amount, String? due, String? name}) {
-    return showModalBottomSheet<void>(
+  Future<void> _add(BuildContext context) async {
+    final what = await showModalBottomSheet<String>(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Brand.paper,
-      showDragHandle: true,
-      builder: (_) => _BillForm(bill: bill, amount: amount, due: due, name: name),
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          ListTile(leading: const Icon(Icons.receipt_long_outlined), title: const Text('Bill'), subtitle: const Text('Comes back every month: rent, internet, gym'), onTap: () => Navigator.pop(s, 'bill')),
+          ListTile(leading: const Icon(Icons.credit_card), title: const Text('Instalment'), subtitle: const Text('Something you are paying off on a card or pay later'), onTap: () => Navigator.pop(s, 'plan')),
+          const SizedBox(height: 8),
+        ]),
+      ),
     );
+    if (what == null || !context.mounted) return;
+    await (what == 'bill' ? showBillForm(context) : showPlanForm(context));
   }
 
-  String _dueText(int days) {
+  static String _dueText(String today, String due) {
+    final days = daysBetween(today, due);
     if (days < 0) return 'Overdue by ${-days} ${days == -1 ? 'day' : 'days'}';
     if (days == 0) return 'Due today';
     if (days == 1) return 'Due tomorrow';
-    return 'Due in $days days';
+    return 'Due ${shortDate(due)}';
+  }
+
+  static Color _dueColor(String today, String due) {
+    final days = daysBetween(today, due);
+    return days < 0 ? Brand.danger : (days <= 3 ? const Color(0xFF9A6A00) : Brand.muted);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bills = ref.watch(billsProvider).asData?.value ?? const <Bill>[];
+    final book = ref.watch(billBookProvider);
     final today = ref.watch(todayProvider);
-    final monthSpay = ref.watch(spaylaterMonthProvider(firstOfMonth(today))).asData?.value ?? 0;
-    final due = nextFirst(today);
-    final upcoming = bills.where((b) => b.paidAt == null).toList();
-    final paid = bills.where((b) => b.paidAt != null).toList()..sort((a, b) => b.paidAt!.compareTo(a.paidAt!));
-    final billed = bills.where((b) => b.kind == 'spaylater' && b.dueDate == due).firstOrNull;
-    final grown = billed != null && billed.paidAt == null && monthSpay > billed.amountCents; // bought more since the bill was added
-    final unpaidTotal = upcoming.fold<int>(0, (s, b) => s + b.amountCents);
+    final overdue = [for (final b in book.unpaid) if (b.dueDate.compareTo(today) < 0) b];
+    final rounds = {for (final t in book.types) t.id: book.thisRound(t)};
+    final inRound = {for (final b in rounds.values) ?b?.id};
+    final others = [for (final b in book.unpaid) if (!overdue.contains(b) && !inRound.contains(b.id)) b];
+    final paid = [for (final b in book.paid) if (!inRound.contains(b.id)) b];
+    final undated = [for (final a in ref.watch(accountsProvider)) if (a.id > 0 && hasStatements(a.type) && book.datesOf(a.id) == null) a];
+
+    Widget unpaidRow(Bill b, {BillType? type}) => _Row(
+          title: b.name,
+          sub: _dueText(today, b.dueDate),
+          subColor: _dueColor(today, b.dueDate),
+          cents: b.amountCents,
+          onTap: () => showBillForm(context, type: type, bill: b),
+          action: _pill('Mark paid', () => showPayForm(context, ref, b)),
+        );
 
     return SafeArea(
       child: ListView(
@@ -69,196 +71,160 @@ class BillsPage extends ConsumerWidget {
         children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             const Text('Bills', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
-            TextButton.icon(onPressed: () => _edit(context, ref), icon: const Icon(Icons.add, size: 18), label: const Text('Add bill'), style: TextButton.styleFrom(foregroundColor: Brand.forest)),
+            TextButton.icon(onPressed: () => _add(context), icon: const Icon(Icons.add, size: 18), label: const Text('Add'), style: TextButton.styleFrom(foregroundColor: Brand.forest)),
           ]),
-          if (upcoming.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${rm(unpaidTotal)} still to pay', style: const TextStyle(fontSize: 15, color: Brand.muted))),
-          const SizedBox(height: 10),
-          const GoalCard(),
-          if (monthSpay > 0)
-            Container(
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(color: Brand.mint, borderRadius: BorderRadius.circular(18)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('SPayLater this month', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.muted)),
-                const SizedBox(height: 2),
-                Text(rm(monthSpay), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Brand.forest)),
-                Text('Falls due on ${shortDate(due)}.', style: const TextStyle(fontSize: 13, color: Brand.muted)),
-                if (grown)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Your bill still says ${rm(billed.amountCents)}.', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
-                        onPressed: () async {
-                          await ref.read(dbProvider).saveBill(billed.toCompanion(false).copyWith(amountCents: Value(monthSpay)));
-                          ref.read(syncProvider.notifier).run();
-                        },
-                        child: Text('Update it to ${rm(monthSpay)}'),
-                      ),
-                    ]),
-                  ),
-                if (billed == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
-                      onPressed: () => _edit(context, ref, amount: monthSpay, due: due, name: 'SPayLater ${shortDate(due)}'),
-                      child: const Text('Add as a bill'),
-                    ),
-                  ),
-              ]),
-            ),
-          if (upcoming.isEmpty && paid.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 30), child: Text('No bills yet. Add one and Cukup will remind you 3 days and 1 day before, and on the day.', style: TextStyle(color: Brand.muted))),
-          if (upcoming.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 6, bottom: 4), child: Text('Upcoming', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-          for (final b in upcoming)
-            _row(
-              context,
-              ref,
-              b,
-              sub: _dueText(daysBetween(today, b.dueDate)),
-              subColor: daysBetween(today, b.dueDate) < 0 ? Brand.danger : (daysBetween(today, b.dueDate) <= 3 ? const Color(0xFF9A6A00) : Brand.muted),
-              action: FilledButton.tonal(
-                onPressed: () => _togglePaid(context, ref, b),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14), backgroundColor: Brand.mint, foregroundColor: Brand.forest),
-                child: const Text('Mark paid', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ),
-          if (paid.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 22, bottom: 4), child: Text('Paid', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-          for (final b in paid.take(8))
-            _row(
-              context,
-              ref,
-              b,
-              sub: 'Paid ${shortDate(b.paidAt!.substring(0, 10))}',
-              subColor: Brand.muted,
-              action: TextButton(onPressed: () => _togglePaid(context, ref, b), child: const Text('Undo', style: TextStyle(color: Brand.muted))),
-              dim: true,
-            ),
+          Text(book.toPayCents > 0 ? '${rm(book.toPayCents)} to pay' : 'Nothing to pay right now', style: const TextStyle(fontSize: 15, color: Brand.muted)),
+          if (overdue.isNotEmpty) const _Heading('Overdue'),
+          for (final b in overdue) unpaidRow(b, type: book.types.where((t) => rounds[t.id]?.id == b.id).firstOrNull),
+          if (book.accounts.isNotEmpty || undated.isNotEmpty) const _Heading('Cards and pay later'),
+          for (final a in book.accounts) _AccountCard(bills: a, today: today),
+          for (final a in undated)
+            _Row(title: a.name, sub: 'Add its statement day to see its bill', subColor: Brand.muted, onTap: () => editPaymentMethod(context, ref, method: a), action: _pill('Set dates', () => editPaymentMethod(context, ref, method: a))),
+          _Heading('My bills', note: '${shortDate('${book.round}-10')} to ${shortDate(addDays(dayIn(nextFirst('${book.round}-10').substring(0, 7), 10), -1))}'),
+          if (book.types.isEmpty && others.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('Add the bills you pay every month. Each goes back to RM 0 on the 10th, for you to enter the new amount.', style: TextStyle(color: Brand.muted))),
+          for (final t in book.types)
+            if (rounds[t.id] == null)
+              _Row(title: t.name, sub: 'No amount yet', subColor: Brand.muted, cents: 0, dim: true, onTap: () => showBillForm(context, type: t), action: _pill('Enter amount', () => showBillForm(context, type: t)))
+            else if (rounds[t.id]!.paidAt != null)
+              _paidRow(context, ref, book, rounds[t.id]!)
+            else if (!overdue.contains(rounds[t.id]))
+              unpaidRow(rounds[t.id]!, type: t),
+          for (final b in others) unpaidRow(b),
+          if (paid.isNotEmpty) const _Heading('Paid'),
+          for (final b in paid.take(12)) _paidRow(context, ref, book, b),
         ],
       ),
     );
   }
 
-  Widget _row(BuildContext context, WidgetRef ref, Bill b, {required String sub, required Color subColor, required Widget action, bool dim = false}) {
-    return InkWell(
-      onTap: () => _edit(context, ref, bill: b),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(b.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: dim ? Brand.muted : Brand.ink)),
-              const SizedBox(height: 2),
-              Text('${_kinds[b.kind] ?? b.kind} · ${shortDate(b.dueDate)} · $sub', style: TextStyle(fontSize: 13, color: subColor, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-          Text(rm(b.amountCents), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: dim ? Brand.muted : Brand.ink)),
-          const SizedBox(width: 10),
-          action,
-        ]),
-      ),
-    );
-  }
+  Widget _paidRow(BuildContext context, WidgetRef ref, BillBook book, Bill b) => _Row(
+        title: b.name,
+        sub: 'Paid ${shortDate(b.paidAt!.substring(0, 10))}',
+        subColor: Brand.muted,
+        cents: b.amountCents,
+        dim: true,
+        onTap: () => showPayForm(context, ref, b, statement: book.paidStatements[b.id]),
+        action: const Icon(Icons.check_circle, color: Brand.forest, size: 22),
+      );
 }
 
-class _BillForm extends ConsumerStatefulWidget {
-  const _BillForm({this.bill, this.amount, this.due, this.name});
-  final Bill? bill;
-  final int? amount;
-  final String? due;
-  final String? name;
+Widget _pill(String text, VoidCallback onTap) => FilledButton.tonal(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14), backgroundColor: Brand.mint, foregroundColor: Brand.forest),
+      child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+    );
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, {this.note});
+  final String text;
+  final String? note;
   @override
-  ConsumerState<_BillForm> createState() => _BillFormState();
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+          if (note != null) Text(note!, style: const TextStyle(fontSize: 13, color: Brand.muted)),
+        ]),
+      );
 }
 
-class _BillFormState extends ConsumerState<_BillForm> with Once {
-  bool _saving = false;
-  late final _name = TextEditingController(text: widget.bill?.name ?? widget.name ?? '');
-  late final _amount = TextEditingController(text: (widget.bill?.amountCents ?? widget.amount) == null ? '' : ((widget.bill?.amountCents ?? widget.amount)! / 100).toStringAsFixed(2));
-  late String _kind = widget.bill?.kind ?? 'spaylater';
-  late String _due = widget.bill?.dueDate ?? widget.due ?? nextFirst(todayKL());
-  String? _error;
+class _Row extends StatelessWidget {
+  const _Row({required this.title, required this.sub, required this.subColor, required this.onTap, required this.action, this.cents, this.dim = false});
+  final String title;
+  final String sub;
+  final Color subColor;
+  final int? cents;
+  final VoidCallback onTap;
+  final Widget action;
+  final bool dim;
 
   @override
-  void dispose() {
-    _name.dispose();
-    _amount.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: dim ? Brand.muted : Brand.ink)),
+                const SizedBox(height: 2),
+                Text(sub, style: TextStyle(fontSize: 13, color: subColor, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+            if (cents != null) Text(rm(cents!), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: dim ? Brand.muted : Brand.ink)),
+            const SizedBox(width: 10),
+            action,
+          ]),
+        ),
+      );
+}
 
-  Future<void> _pickDate() async {
-    final now = parseYmd(todayKL());
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: parseYmd(_due),
-      firstDate: DateTime.utc(now.year - 1),
-      lastDate: DateTime.utc(now.year + 2),
-      builder: (context, child) => Theme(data: Theme.of(context).copyWith(colorScheme: Theme.of(context).colorScheme.copyWith(primary: Brand.forest)), child: child!),
-    );
-    if (picked != null) setState(() => _due = ymd(picked));
-  }
+/// One card or pay-later account: what is to pay, what is building up, and the instalments after that.
+class _AccountCard extends ConsumerWidget {
+  const _AccountCard({required this.bills, required this.today});
+  final AccountBills bills;
+  final String today;
 
-  Future<void> _save() => once(_saveNow, failed: () {
-        _saving = false;
-        _error = saveFailed;
-      });
+  Widget _line(String left, int cents, {VoidCallback? onTap}) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            Expanded(child: Text(left, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+            const SizedBox(width: 10),
+            Text(rm(cents), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
 
-  Future<void> _saveNow() async {
-    final cents = parseCents(_amount.text);
-    final name = _name.text.trim();
-    if (name.isEmpty) return setState(() => _error = 'Give the bill a name.');
-    if (cents == null || cents <= 0) return setState(() => _error = 'Enter the amount, like 120.50.');
-    if (cents > maxCents) return setState(() => _error = 'That amount is too large.');
-    setState(() => _saving = true); // stays on while the sheet closes, so a quick second tap cannot add it twice
-    await ref.read(dbProvider).saveBill(BillsCompanion(
-          id: Value(widget.bill?.id ?? const Uuid().v4()),
-          name: Value(name),
-          kind: Value(_kind),
-          dueDate: Value(_due),
-          amountCents: Value(cents),
-          paidAt: Value(widget.bill?.paidAt),
-        ));
-    ref.read(syncProvider.notifier).run();
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  Future<void> _delete() async {
-    await ref.read(dbProvider).deleteBill(widget.bill!.id);
-    ref.read(syncProvider.notifier).run();
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.bill == null ? 'Add bill' : 'Edit bill', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 14),
-          TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name')),
-          const SizedBox(height: 12),
-          TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount', prefixText: 'RM ')),
-          const SizedBox(height: 12),
-          InkWell(
-            onTap: _pickDate,
-            borderRadius: BorderRadius.circular(14),
-            child: InputDecorator(decoration: const InputDecoration(labelText: 'Due date', suffixIcon: Icon(Icons.calendar_today_outlined, size: 20)), child: Text(shortDate(_due), style: const TextStyle(fontSize: 16))),
+  Widget _statement(BuildContext context, WidgetRef ref, Statement s) => Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: PageStorageKey(s.id),
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          title: Text(rm(s.totalCents), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: s.open ? Brand.ink : Brand.forest)),
+          subtitle: Text(
+            s.open ? 'Building up, closes ${shortDate(s.closes)}. Due ${shortDate(s.dueDate)}' : 'To pay. ${BillsPage._dueText(today, s.dueDate)}',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: s.open ? Brand.muted : BillsPage._dueColor(today, s.dueDate)),
           ),
-          const SizedBox(height: 14),
-          const FieldLabel('Type'),
-          PickChips<String>(options: _kinds, selected: _kind, onSelected: (k) => setState(() => _kind = k)),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
-          const SizedBox(height: 18),
-          FilledButton(onPressed: _saving ? null : _save, child: Text(widget.bill == null ? 'Save bill' : 'Save changes')),
-          if (widget.bill != null) Center(child: TextButton(onPressed: _delete, child: const Text('Delete bill', style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w600)))),
+          children: [
+            if (s.purchases.isEmpty && s.instalments.isEmpty) const Text('Nothing on it yet.', style: TextStyle(fontSize: 14, color: Brand.muted)),
+            for (final b in s.instalments) _line(b.name, b.amountCents, onTap: () => showBillForm(context, bill: b)),
+            for (final t in s.purchases) _line('${shortDate(t.spentAt)}  ${t.merchant}', chargedCents(t)),
+            if (s.stored != null) const Text('You changed this total.', style: TextStyle(fontSize: 13, color: Brand.muted)),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 0,
+        color: Brand.card,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Brand.line)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(bills.account.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          for (final s in bills.statements) ...[
+            _statement(context, ref, s),
+            if (!s.open) Padding(padding: const EdgeInsets.only(bottom: 10), child: _pill('Mark paid', () => showPayForm(context, ref, s.row(s.totalCents), statement: s))),
+          ],
+          if (bills.later.isNotEmpty)
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                key: PageStorageKey('later-${bills.account.id}'),
+                tilePadding: EdgeInsets.zero,
+                title: Text('${bills.later.length} ${bills.later.length == 1 ? 'payment' : 'payments'} after that, ${rm(bills.later.fold(0, (s, b) => s + b.amountCents))}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Brand.muted)),
+                children: [for (final b in bills.later) _line('${shortDate(b.dueDate)}  ${b.name}', b.amountCents, onTap: () => showBillForm(context, bill: b))],
+              ),
+            ),
         ]),
-      ),
-    );
-  }
+        ),
+      );
 }

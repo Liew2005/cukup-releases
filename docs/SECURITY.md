@@ -26,6 +26,12 @@ The helper scripts that set secrets read the password from a hidden prompt and p
 - From the phone contacts, the app receives only the single contact the user taps.
 - Payment detection is opt-in through Android's notification access setting. Only notifications from an allowlist of wallet, Google Wallet and bank apps are examined; everything else is dropped without being read further. Personal text messages are never logged. Digit runs of six or more (four or more for skipped notifications) are masked before anything is written, so one-time codes, card and account numbers do not end up in the log. The log stays in app-private storage and leaves the phone only if the user shares it. A detected payment becomes an entry only after an explicit Save.
 
+## On the website
+
+- The files are public, like any sign-in page; every data route needs a token. Turn on two-factor sign-in (`worker/scripts/setup-2fa.mjs`) before using it: the password alone then opens nothing.
+- The token and a copy of your data stay in that browser until you sign out. Use it on your own computer only.
+- `app/web/_headers` sets a content security policy (scripts only from the site itself), forbids framing and keeps it out of search engines. The one outside address allowed is Google's font server, asked only when a text has characters Cukup's own font lacks, such as Chinese.
+
 ## Data handling
 
 - Input is validated on the server: types, ranges, whole-cent amounts, ID formats and list sizes.

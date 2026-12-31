@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, mapEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
@@ -18,6 +18,7 @@ import 'sweeps.dart' show sweepTickProvider;
 import 'db.dart';
 import 'today.dart';
 import '../core/accounts.dart';
+import '../core/bills.dart';
 import '../core/cap_rule.dart';
 import '../core/push_body.dart';
 import '../core/time.dart';
@@ -407,7 +408,7 @@ final accountsProvider = Provider<List<PayMethod>>((ref) => ref.watch(paymentMet
 
 /// What each account comes to: this month (true) or all time (false).
 final accountTotalsProvider = Provider.family<List<AccountTotal>, bool>((ref, month) => accountTotals(
-      ref.watch(txnsProvider).asData?.value ?? const [],
+      ref.watch(spendingProvider),
       ref.watch(accountsProvider),
       month: month,
       today: ref.watch(todayProvider),
@@ -437,6 +438,7 @@ final rejectedProvider = StreamProvider<List<PendingOp>>((ref) => ref.watch(dbPr
 /// Starts reminders. Read it once from Home; it then rebuilds the schedule whenever bills, spending or the cap change.
 final notificationsProvider = Provider<NotificationService>((ref) {
   final svc = NotificationService(ref.read(dbProvider));
+  if (kIsWeb) return svc; // the phone does the reminding
   Timer? debounce;
   void queue() {
     debounce?.cancel();
@@ -451,7 +453,7 @@ final notificationsProvider = Provider<NotificationService>((ref) {
     }
     queue();
   }).catchError((_) {});
-  ref.listen(billsProvider, (_, _) => queue());
+  ref.listen(billBookProvider, (_, _) => queue());
   ref.listen(weekSpentProvider, (_, _) => queue());
   ref.listen(capCentsProvider, (_, _) => queue());
   ref.listen(recentTxnsProvider, (_, _) => queue()); // income and SPayLater entries also count as "logged today"
@@ -459,9 +461,27 @@ final notificationsProvider = Provider<NotificationService>((ref) {
   return svc;
 });
 
-final spaylaterMonthProvider = StreamProvider.family<int, String>((ref, monthStart) => ref.watch(dbProvider).watchSpaylaterMonth(monthStart));
 final recurringProvider = StreamProvider<List<RecurringItem>>((ref) => ref.watch(dbProvider).watchRecurring());
 final billsProvider = StreamProvider<List<Bill>>((ref) => ref.watch(dbProvider).watchBills());
+final _billKvProvider = StreamProvider<Map<String, String>>((ref) => ref.watch(dbProvider).watchKvPrefixes(billPrefixes).distinct(mapEquals));
+
+/// Bills, statements and instalments as they stand today.
+final billBookProvider = Provider<BillBook>((ref) => BillBook(
+      txns: ref.watch(txnsProvider).asData?.value ?? const [],
+      bills: ref.watch(billsProvider).asData?.value ?? const [],
+      accounts: ref.watch(accountsProvider),
+      kv: ref.watch(_billKvProvider).asData?.value ?? const {},
+      today: ref.watch(todayProvider),
+    ));
+
+/// Purchases on instalments, which count through their payments.
+final plannedProvider = Provider<Set<String>>((ref) => plannedIds(ref.watch(billsProvider).asData?.value ?? const []));
+
+/// The entries that totals are made of: all but the purchases on instalments.
+final spendingProvider = Provider<List<Txn>>((ref) {
+  final planned = ref.watch(plannedProvider);
+  return [for (final t in ref.watch(txnsProvider).asData?.value ?? const <Txn>[]) if (!planned.contains(t.id)) t];
+});
 final weekDailyProvider = StreamProvider<Map<String, int>>((ref) {
   final today = ref.watch(todayProvider);
   return ref.watch(dbProvider).watchDailyCapSpent(mondayOf(today), addDays(mondayOf(today), 6));

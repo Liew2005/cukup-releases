@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +16,6 @@ import 'account_card.dart';
 import 'cap_fix_card.dart';
 import 'confirm_sheet.dart';
 import 'friends_page.dart';
-import 'sweep_cards.dart';
 import 'week_bars.dart';
 import 'widgets.dart';
 
@@ -30,7 +30,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      ref.read(shareImportProvider); // screenshots shared from TnG or the bank (the other jobs are held in app.dart)
+      if (!kIsWeb) ref.read(shareImportProvider); // screenshots shared from TnG or the bank (the other jobs are held in app.dart)
       final db = ref.read(dbProvider);
       await postDueRecurring(db).catchError((_) => 0); // works offline; sync pushes the result
       await db.retryRejected(); // an update may have fixed what the server refused
@@ -110,9 +110,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               child: LinearProgressIndicator(value: cap == 0 ? 0 : (spent / cap).clamp(0, 1).toDouble(), minHeight: 8, backgroundColor: Brand.line, color: over ? Brand.danger : Brand.forest),
             ),
             const SizedBox(height: 22),
-            const DetectedCard(),
+            if (!kIsWeb) const DetectedCard(),
             const CapFixCard(),
-            const SweepOfferCard(),
             const AccountsRow(),
             const SizedBox(height: 22),
             FilledButton(onPressed: () => context.push('/quick'), child: const Text('+ Quick add')),

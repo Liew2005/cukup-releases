@@ -97,6 +97,14 @@ Releases go to a **private** repo; the Worker hands builds to signed-in phones. 
 
 Apply any new migrations first (`npx wrangler d1 migrations apply cukup --remote`) and deploy the Worker, because a new app version may rely on them. The script stops if the repo is public, bumps the build number, builds a signed arm64 APK, and creates a GitHub release containing the APK and `version.json`. Installed apps offer the update from Settings.
 
+## The website
+
+```powershell
+.\scripts\release-web.ps1
+```
+
+Builds the site and deploys it with the Worker; open your Worker's address. `-BuildOnly` stops before going online. `wrangler dev` and `wrangler deploy` need `app/build/web` to exist, so build once first. After upgrading drift, copy `drift_worker.js` and `extension/devtools/build/sqlite3.wasm` from the package into `app/web`.
+
 ## Publishing the source
 
 `scripts/export-public.ps1` writes a copy of the committed files to a sibling folder with the Worker URL, database id, pay link, payment QR and personal seed data replaced by placeholders, then scans the result and stops if anything personal is left.
